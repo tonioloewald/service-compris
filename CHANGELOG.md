@@ -59,6 +59,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **`field=value` paths keep the whole value.** It was cut at a second `=`, so
   `song/name=Yesterday=1` found "Yesterday", a write to it landed there, and
   nothing named `E=mc2` could be found. Every store had it.
+- **The blog's "Edit Post" is disabled until a post is loaded** (#5991). It never
+  was: its condition read a tosijs box, which is always true. A stored post with
+  an empty body can be edited, and opening its link shows it, not the latest post.
 - **Tables in blog posts** have room around their cells, shaded alternate rows
   and a coloured header, in light and dark. A wide one scrolls by itself.
 - **For code that uses the library:** `UserRoles.userIds` is gone. Set

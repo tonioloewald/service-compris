@@ -11,10 +11,12 @@
  * Run: bun test src/blog-pure.test.ts
  */
 import { describe, test, expect } from 'bun:test'
+import { tosi } from 'tosijs'
 import {
   copiedLinkMessage,
   shareableLink,
   formatBlogDate,
+  isStoredPost,
   slugify,
   resolvePostPath,
   computeProofNotes,
@@ -45,6 +47,28 @@ describe('formatBlogDate', () => {
 
   test('a real date formats', () => {
     expect(formatBlogDate('2020-01-02T00:00:00.000Z')).not.toBe('Not Published')
+  })
+})
+
+describe('isStoredPost: whether the menu can offer Edit Post (#5991)', () => {
+  // Real tosijs state, unwrapped as the menu does: the bug was a box as a condition.
+  const live = (post: Record<string, unknown>) =>
+    (tosi({ isStoredPostTest: { post } } as never) as any).isStoredPostTest.post
+  const blank = { title: '', path: '', content: '', date: '' }
+
+  test('the blank post shown until one loads is not one', () => {
+    const post = live({ ...blank })
+    // Why it must be unwrapped: both are true with nothing there.
+    expect(!!post.content).toBe(true)
+    expect(!!post._path).toBe(true)
+    expect(isStoredPost(post.value)).toBe(false)
+    expect(isStoredPost(undefined)).toBe(false)
+  })
+
+  test('a stored post is, even with an empty body', () => {
+    const stored = { ...blank, _path: 'blog:post/abc' }
+    expect(isStoredPost(live({ ...stored, content: 'words' }).value)).toBe(true)
+    expect(isStoredPost(live(stored).value)).toBe(true)
   })
 })
 

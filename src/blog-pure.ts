@@ -26,6 +26,16 @@ export function formatBlogDate(value: unknown): string {
   return isNaN(t.valueOf()) ? 'Not Published' : t.toLocaleDateString()
 }
 
+// Whether this is a post from the store, as opposed to the blank one shown until
+// a post loads: only a stored post has a `_path`. Not a question of content: a
+// post can be saved with an empty body, and its author can still edit it.
+// Give it plain data (`blog.currentPost.value`): every field read off live
+// state is a box, truthy even over an empty string or a missing key (#5991).
+// The type says so, and the compiler refuses a box.
+export function isStoredPost(post: { _path?: string } | undefined): boolean {
+  return !!post?._path
+}
+
 // Turn a title (or a typed slug) into a URL-safe slug, matching existing posts.
 export function slugify(text: string): string {
   return (

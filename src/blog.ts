@@ -18,6 +18,7 @@ import {
 import {
   copiedLinkMessage,
   formatBlogDate,
+  isStoredPost,
   resolvePostPath,
   shareableLink,
   computeProofNotes,
@@ -178,8 +179,8 @@ export const { blog } = tosi({
         : (ref: { date?: any }) => !isPublished(ref)
       // Drafts have no date: most recently edited first.
       const order = published ? recentFirst : recentlyEditedFirst
-      if (blog.filterText) {
-        const needle = blog.filterText.toLocaleLowerCase()
+      if (blog.filterText.value) {
+        const needle = blog.filterText.value.toLocaleLowerCase()
         blog.filtered.value = blog.index.value
           .filter(visible)
           .filter(
@@ -425,7 +426,7 @@ async function initBlog() {
   // @ts-ignore-error
   const posts = await blog.getLatest(blog.visiblePosts)
 
-  if (!blog.currentPost || blog.currentPost.content.value === '') {
+  if (!isStoredPost(blog.currentPost.value)) {
     // @ts-ignore-error
     blog.currentPost = posts[0] || emptyPost
     console.timeEnd('post loaded')
@@ -709,7 +710,7 @@ export class XinBlog extends Component {
         {
           icon: 'edit',
           caption: 'Edit Post',
-          enabled: () => !!blog.currentPost.content,
+          enabled: () => isStoredPost(blog.currentPost.value),
           action() {
             // @ts-ignore-error
             blog.editPost(blog.currentPost)
