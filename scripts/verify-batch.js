@@ -6,6 +6,9 @@
  * document must leave NOTHING behind, and a sequenced commit must take a
  * contiguous range so a replica never observes half of it.
  *
+ * And a single `DELETE` under a restricted grant, which is a transaction too
+ * (#4794), with the order a list refuses because it would tell of a hidden field.
+ *
  *   bun scripts/verify-batch.js --alias virta
  */
 import { execSync } from 'child_process'
@@ -30,10 +33,15 @@ await fsq('DELETE','grant/batchtest'); await fsq('DELETE','manifest/batchtest@1.
 await fsq('DELETE','system%3Aseq/batchtest%3Aevent')
 for (const i of ['a','b','c','d','e','f']) await fsq('DELETE',`batchtest%3Aevent/${i}`)
 
+const OPEN={field:'open',op:'eq',value:true}
 const M={manifest:1,name:'batchtest',version:'1.0.0',collections:{'batchtest:event':{
   schema:{type:'object',properties:{id:{type:'string'},kind:{type:'string'}},required:['id','kind'],additionalProperties:false},
   envelope:{seq:true},
-  access:[{role:'author',read:'ALL',write:'ALL',list:'ALL'}]}}}
+  access:[{role:'author',read:'ALL',write:'ALL',list:'ALL'}]},
+  // Anyone may take down an open notice, and only that; `rank` is kept from them.
+  'batchtest:notice':{schema:{type:'object'},access:[{role:'public',
+    list:{visible:OPEN,project:{type:'object',properties:{title:{type:'string'}}}},
+    write:{visible:OPEN,accept:{type:'object'}}}]}}}
 const inst=await fetch(`${BASE}/install`,{method:'POST',headers:H,body:JSON.stringify({manifest:M})})
 ok('install', inst.status===200, String(inst.status))
 await new Promise(r=>setTimeout(r,8000))
@@ -81,6 +89,23 @@ ok('an unauthorised commit is refused opaquely', anon.status===404||anon.status=
 const idem=await post({writes:[{p:'batchtest:event/a',data:{id:'a',kind:'untagged'}}]})
 ok('an unchanged document is a no-op inside a commit', idem.status===200 && (await idem.json()).written===0, '')
 
+// a delete under a restricted grant: judged and removed in one transaction
+const notice=(id,open,title,rank)=>fsq('PATCH',`batchtest%3Anotice/${id}`,{fields:{
+  open:{booleanValue:open},title:{stringValue:title},rank:{integerValue:String(rank)}}})
+await notice('open',true,'b',1); await notice('other',true,'a',2); await notice('shut',false,'c',3)
+const listed=(o,headers=H)=>fetch(`${BASE}/docs?p=batchtest:notice&o=${o}`,{headers})
+const byTitle=await listed('title'), byRank=await listed('rank'), byNothing=await listed('nosuchfield')
+ok('a list is ordered by a field it shows', byTitle.status===200&&(await byTitle.json()).map(r=>r.title).join()==='a,b', String(byTitle.status))
+const said=[await byRank.text(),await byNothing.text()]
+ok('and not by one it hides, answered like one that is not there', byRank.status===400&&byNothing.status===400&&said[0]===said[1], `${byRank.status} ${said[0]}`)
+const remove=(id)=>fetch(`${BASE}/doc?p=batchtest:notice/${id}`,{method:'DELETE'})
+const held=async(id)=>(await fsq('GET',`batchtest%3Anotice/${id}`)).status===200
+const shut=await remove('shut')
+ok('a row the grant does not show is not deleted, and looks like none', shut.status===404&&await held('shut'), String(shut.status))
+const gone=await remove('open')
+ok('one it shows is deleted', gone.status===200&&!await held('open'), String(gone.status))
+
+for (const i of ['open','other','shut']) await fsq('DELETE',`batchtest%3Anotice/${i}`)
 await fetch(`${BASE}/install?name=batchtest`,{method:'DELETE',headers:H})
 for (const i of ['a','b','c','d','e','f']) await fsq('DELETE',`batchtest%3Aevent/${i}`)
 await fsq('DELETE','system%3Aseq/batchtest%3Aevent')
