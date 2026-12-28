@@ -18,12 +18,15 @@ import { createServer, type Server } from 'http'
 import express, { type Response as ExpressResponse } from 'express'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { Readable } from 'stream'
 import { serveLocal, type LocalHost } from './adapters/bun/serve'
 import { dataStore, setDataStoreProvider, type DataStoreProvider } from './datastore'
 import { devToken } from './adapters/local/identity'
 import { installAsOperator } from './install/operator'
 import type { Manifest } from './install/manifest'
 import { oneAnswerIfUnsigned } from './errors'
+import { files, setFilesProvider } from './files'
+import { objectKey } from './blob-handler'
 
 /** A collection anyone may write, with a schema and a unique field; one nobody unsigned may touch. */
 const MANIFEST = {
@@ -193,6 +196,72 @@ describe('an unsigned caller gets one answer for every failure (D35, #5064, #506
     for (const [what, answer] of Object.entries(answers)) expect(`${what}: ${answer}`).toBe(`${what}: ${ONE_ANSWER}`)
     // A signed-in caller hears what to fix in its own upload.
     expect((await blob('PUT', 'd35:drop/x.zip', signedIn, 'PK', 'application/zip')).status).toBe(415)
+  })
+
+  test('a file\'s document is written, replaced and deleted only through /blob (#1136, #2485)', async () => {
+    const p = 'd35:drop/only.txt'
+    const put = await fetch(`${fn('blob')}/${p}`, { method: 'PUT', headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${signedIn}` }, body: 'hello' })
+    expect(put.status).toBe(200)
+    const stored = (await dataStore.get(p)).data
+    expect(stored.object).toMatch(/^[0-9a-f]{16}$/)
+    const data = { path: 'only.txt', contentType: 'text/html', bytes: 1, sha256: 'a'.repeat(64) }
+    const refused = [
+      await doc('PUT', signedIn, { p, data }),
+      await doc('PATCH', signedIn, { p, data: { contentType: 'text/html' } }),
+      await doc('POST', signedIn, { p: 'd35:drop/fake.txt', data }),
+      await doc('DELETE', signedIn, undefined, `?p=${p}`),
+      await docs('POST', signedIn, { writes: [{ p, data }] }),
+      await docs('POST', signedIn, { writes: [{ p: 'd35:note/with-a-file', data: { title: 'with a file' } }, { p: 'd35:drop/fake.txt', data }] }),
+    ]
+    for (const res of refused) expect([res.status, (await res.json()).error]).toEqual([403, 'refused'])
+    expect((await dataStore.get(p)).data).toEqual(stored)
+    expect((await dataStore.get('d35:drop/fake.txt')).exists).toBe(false)
+    expect((await dataStore.get('d35:note/with-a-file')).exists).toBe(false)
+  })
+
+  test('/stored serves the legacy folders and never a storage area\'s file, by its real key, raw or encoded (#2485)', async () => {
+    const put = await fetch(`${fn('blob')}/d35:drop/kept.txt`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'in an area' })
+    expect(put.status).toBe(200)
+    const key = objectKey('d35:drop', 'kept.txt', (await dataStore.get('d35:drop/kept.txt')).data as never)
+    // The file is there, under that key: the refusals below are of a real one.
+    expect(await files.objects.head(key)).toMatchObject({ bytes: 10 })
+    await files.objects.put('blog/old.txt', new TextEncoder().encode('legacy'), 'text/plain')
+    const stored = (path: string) => fetch(`${fn('stored')}/stored/${path}`)
+    expect(await (await stored('blog/old.txt')).text()).toBe('legacy')
+    for (const path of [key, encodeURIComponent(key), `blog/..%2F${encodeURIComponent(key)}`, `blog%2F..%2F${key}`]) {
+      const res = await stored(path)
+      expect([path, res.status, await res.text()]).toEqual([path, 404, 'File not found'])
+    }
+  })
+
+  test('a file that fails partway ends the response instead of leaving it hanging (#2485)', async () => {
+    expect((await fetch(`${fn('blob')}/d35:drop/broken.txt`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'x' })).status).toBe(200)
+    await files.objects.put('blog/broken.txt', new TextEncoder().encode('x'), 'text/plain')
+    const real = setFilesProvider(null)
+    const failing = () => {
+      let sent = false
+      return new Readable({
+        read() {
+          if (sent) setTimeout(() => this.destroy(new Error('the disk is on fire')), 20)
+          else {
+            sent = true
+            this.push('the first half')
+          }
+        },
+      })
+    }
+    setFilesProvider({ objects: { ...real.objects, read: failing }, legacy: { ...real.legacy, read: failing } })
+    try {
+      for (const url of [`${fn('blob')}/d35:drop/broken.txt`, `${fn('stored')}/stored/blog/broken.txt`]) {
+        const ended = await Promise.race([
+          fetch(url).then((r) => r.text()).then(() => 'whole', () => 'cut off'),
+          new Promise((resolve) => setTimeout(() => resolve('still hanging'), 2000)),
+        ])
+        expect([url.replace(host.url, ''), ended]).toEqual([url.replace(host.url, ''), 'cut off'])
+      }
+    } finally {
+      setFilesProvider(real)
+    }
   })
 
   test('a signed-in caller still gets what it can act on', async () => {

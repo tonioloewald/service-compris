@@ -79,6 +79,6 @@ describe('WriteOutcome rejection reasons (0.5.0 review M1)', () => {
     const source = readFileSync(join(import.meta.dir, '../functions/src/collections/write-pipeline.ts'), 'utf8')
     const union = /status: 'rejected'\s+reason:([^]*?)message: string/.exec(source)?.[1] ?? ''
     const reasons = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort()
-    expect(reasons).toEqual(['exists', 'forbidden', 'immutable', 'missing', 'schema', 'unattributed', 'unique', 'validate'])
+    expect(reasons).toEqual(['exists', 'forbidden', 'immutable', 'missing', 'refused', 'schema', 'unattributed', 'unique', 'validate'])
   })
 })

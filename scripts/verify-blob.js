@@ -8,7 +8,9 @@
  * one), then exercises /blob end to end — upload, anonymous public read
  * followed through the redirect to the actual bytes, private read denied to a
  * stranger and served to its reader, the limits, the refusal of direct /doc
- * writes, replace, move and delete — and cleans up.
+ * writes, replace, move and delete, requests that meet (#2485) — and cleans
+ * up. It reads the bucket itself too, as the project's owner, to check what is
+ * really stored: the keys, the download tokens, and that nothing is left over.
  *
  * Targets an alias, sandbox-guarded like every script here:
  *   bun scripts/verify-blob.js --alias sandbox
@@ -51,6 +53,22 @@ const follow = async (res) => {
   return loc ? (await fetch(loc)).text() : res.text()
 }
 
+/** The bucket as the owner sees it, which no rule applies to. */
+const bucket = lib.hostSettingsOf(projectId, { alias }).bucket ?? (await lib.api('GET', `https://firebasestorage.googleapis.com/v1beta/projects/${projectId}/defaultBucket`)).json?.bucket?.name?.split('/').pop()
+const OBJECTS = `https://storage.googleapis.com/storage/v1/b/${bucket}/o`
+const stored = async (prefix) => ((await lib.api('GET', `${OBJECTS}?prefix=${encodeURIComponent(prefix)}`)).json?.items ?? []).map((o) => o.name)
+/** The key of a file, from its metadata document. */
+const keyOf = async (area, path) => {
+  const rows = await fetch(`${BASE}/docs?p=${area}&c=50`, { headers: AUTH }).then((r) => r.json())
+  const meta = (Array.isArray(rows) ? rows : rows?.rows ?? []).find((r) => r.path === path)
+  return meta ? `${area}/${path}@${meta.sha256.slice(0, 16)}${meta.object ? `-${meta.object}` : ''}` : null
+}
+const move = (from, to) =>
+  fetch(`${BASE}/blob`, { method: 'POST', headers: { ...AUTH, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'move', from, to }) })
+// A file in a legacy folder, as the Storage SDK leaves one: with a download token.
+const LEGACY = 'blog/blobtest-tokened.txt'
+const TOKEN = '00000000-0000-4000-8000-00000b10b7e5'
+
 const M = {
   manifest: 1,
   name: 'blobtest',
@@ -76,14 +94,19 @@ const cleanup = async () => {
     ['blobtest:public', 'moved.txt'],
     ['blobtest:public', 'x.svg'],
     ['blobtest:private', 'secret.txt'],
+    ['blobtest:private', 'tokened.txt'],
+    ...['race.txt', 'one.txt', 'two.txt', 'three.txt'].map((f) => ['blobtest:public', f]),
   ]) {
     await fetch(blobUrl(area, path), { method: 'DELETE', headers: AUTH }).catch(() => {})
   }
   await fetch(`${BASE}/install?name=blobtest`, { method: 'DELETE', headers: AUTH }).catch(() => {})
+  await lib.api('DELETE', `${OBJECTS}/${encodeURIComponent(LEGACY)}`).catch(() => {})
 }
 
+let leftBefore = []
 try {
   await cleanup()
+  leftBefore = await stored('blobtest:')
   const inst = await fetch(`${BASE}/install`, {
     method: 'POST',
     headers: { ...AUTH, 'Content-Type': 'application/json' },
@@ -162,10 +185,11 @@ try {
   ok('a private file is invisible to a stranger (opaque 404)', stranger.status === 404, String(stranger.status))
   // Direct Cloud Storage access must not bypass the area's rules (review B2):
   // anonymous list and get through the Firebase Storage API are denied.
-  const secretKey = `blobtest:private/secret.txt@${sha(secret).slice(0, 16)}`
+  const secretKey = await keyOf('blobtest:private', 'secret.txt')
+  ok('the probes below name the real object', secretKey !== null && (await stored('blobtest:private/secret.txt')).includes(secretKey), String(secretKey))
   const bypass = []
-  for (const bucket of [`${projectId}.firebasestorage.app`, `${projectId}.appspot.com`]) {
-    const base = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o`
+  for (const name of new Set([bucket, `${projectId}.firebasestorage.app`, `${projectId}.appspot.com`])) {
+    const base = `https://firebasestorage.googleapis.com/v0/b/${name}/o`
     // The area's own prefix, the object itself, and the ROOT — recursive, and
     // with a delimiter (which would name the area folders) — re-review G2.
     const probes = {
@@ -174,13 +198,13 @@ try {
       root: `${base}?prefix=`,
       rootDelimited: `${base}?prefix=&delimiter=${encodeURIComponent('/')}`,
     }
-    const row = { bucket }
+    const row = { bucket: name }
     let leaked = false
-    for (const [name, url] of Object.entries(probes)) {
+    for (const [probe, url] of Object.entries(probes)) {
       const r = await fetch(url)
       const text = await r.text()
-      row[name] = r.status
-      if (r.status === 200 && (name === 'get' || text.includes('blobtest:'))) leaked = true
+      row[probe] = r.status
+      if (r.status === 200 && (probe === 'get' || text.includes('blobtest:'))) leaked = true
     }
     row.leaked = leaked
     bypass.push(row)
@@ -209,19 +233,61 @@ try {
   ok('a changed upload replaces the file', (await replaced.json()).status === 'replaced')
   ok('…and readers get the new bytes', (await follow(await get('blobtest:public', 'hello.txt'))) === 'hello again')
 
-  const mv = await fetch(`${BASE}/blob`, {
-    method: 'POST',
-    headers: { ...AUTH, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'move', from: { area: 'blobtest:public', path: 'hello.txt' }, to: { area: 'blobtest:public', path: 'moved.txt' } }),
-  })
+  const mv = await move({ area: 'blobtest:public', path: 'hello.txt' }, { area: 'blobtest:public', path: 'moved.txt' })
   ok('a move is done on the server', mv.status === 200 && (await mv.json()).status === 'moved', String(mv.status))
   ok('…the source is gone', (await get('blobtest:public', 'hello.txt')).status === 404)
   ok('…and the destination serves the bytes', (await follow(await get('blobtest:public', 'moved.txt'))) === 'hello again')
 
   const del = await fetch(blobUrl('blobtest:public', 'moved.txt'), { method: 'DELETE', headers: AUTH })
+  // Requests that meet (#2485). Whoever wins, a file that is listed can be
+  // read, it is the version listed, and its object is the only one there.
+  const settled = async (label, prefix) => {
+    const names = []
+    let good = true
+    for (const path of ['race.txt', 'one.txt', 'two.txt', 'three.txt'].filter((f) => f.startsWith(prefix))) {
+      const key = await keyOf('blobtest:public', path)
+      const objects = await stored(`blobtest:public/${path}@`)
+      if (key) names.push(path)
+      const bytes = key ? await follow(await get('blobtest:public', path)) : null
+      good &&= key ? objects.length === 1 && objects[0] === key && key.includes(sha(bytes).slice(0, 16)) : objects.length === 0
+    }
+    ok(label, good, names.join(', '))
+    return names
+  }
+  await put('blobtest:public', 'race.txt', 'A')
+  const racing = await Promise.all(['B', 'A', 'B', 'A', 'B', 'A'].map((b) => put('blobtest:public', 'race.txt', b).then((r) => r.status)))
+  await settled(`six uploads at once, changing one file back and forth (${racing.join(' ')})`, 'race')
+  const three = ['one.txt', 'two.txt', 'three.txt']
+  const moves = await Promise.all(three.map((path) => move({ area: 'blobtest:public', path: 'race.txt' }, { area: 'blobtest:public', path }).then((r) => r.status)))
+  const landed = []
+  for (const f of ['race', 'one', 'two', 'three']) landed.push(...(await settled(`three moves of one file at once: ${f}.txt`, f)))
+  ok('…one of them won, and there is one file', landed.length === 1 && landed[0] !== 'race.txt' && moves.filter((s) => s === 200).length === 1, `${moves.join(' ')}; ${landed.join(', ')}`)
+
+  const boundary = 'blobtest-legacy'
+  const made = await fetch(`https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?uploadType=multipart`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${lib.token()}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ name: LEGACY, contentType: 'text/plain', metadata: { firebaseStorageDownloadTokens: TOKEN } })}\r\n--${boundary}\r\nContent-Type: text/plain\r\n\r\ntokened\r\n--${boundary}--`,
+  })
+  const imported = await fetch(`${BASE}/blob`, {
+    method: 'POST',
+    headers: { ...AUTH, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'import', from: LEGACY, to: { area: 'blobtest:private', path: 'tokened.txt' } }),
+  })
+  const tokenedKey = await keyOf('blobtest:private', 'tokened.txt')
+  const withToken = (key) => fetch(`https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(key)}?alt=media&token=${TOKEN}`).then((r) => r.status)
+  const copied = (await lib.api('GET', `${OBJECTS}/${encodeURIComponent(tokenedKey ?? 'none')}`)).json
+  ok(
+    "a legacy file's download token doesn't come along into a private area",
+    made.ok && imported.status === 200 && copied?.contentType === 'text/plain' && !copied?.metadata?.firebaseStorageDownloadTokens && (await withToken(tokenedKey)) === 403,
+    `import ${imported.status}, metadata ${JSON.stringify(copied?.metadata)}, with the token ${await withToken(tokenedKey)}`
+  )
+
   ok('delete removes the file', del.status === 200 && (await get('blobtest:public', 'moved.txt')).status === 404, String(del.status))
 } finally {
   await cleanup()
+  const left = (await stored('blobtest:')).filter((name) => !leftBefore.includes(name))
+  ok('nothing this run stored is left in the bucket', left.length === 0, left.join(', '))
   if (roleDoc) {
     await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/${hostDatabaseOf(projectId, { alias })}/documents/${roleDoc}`, {
       method: 'DELETE',

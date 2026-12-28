@@ -9,7 +9,7 @@
  */
 import type { Handler } from './http'
 import { log } from './log'
-import { createHash } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import { optionsResponse, getUserRoles, type AuthenticatedRequest } from './utilities'
 import { fail, noStore, oneAnswerIfUnsigned } from './errors'
 import { collectionsFor } from './install/installed'
@@ -28,17 +28,24 @@ const deps: BlobDeps = {
     const doc = await dataStore.get(docPath)
     return doc.exists ? (doc.data as BlobMeta & Record<string, unknown>) : null
   },
-  commitMeta: (docPath, meta, collections, userRoles, method) =>
+  commitMeta: (docPath, meta, collections, userRoles, { method, removing } = {}) =>
     // An unnamed method is an upsert: create a file, or replace its metadata.
     commitTransactionally(
       [{ p: docPath, data: meta as unknown as Record<string, unknown>, ...(method ? { method } : {}) }],
       collections,
       userRoles,
       // handleBlob reached here only through decidePut/decideMove: write === ALL.
-      { accessDecided: true }
+      { accessDecided: true, removing }
     ),
-  deleteMeta: (docPath) => dataStore.delete(docPath),
+  deleteMeta: (docPath) =>
+    dataStore.transaction(async (tx) => {
+      const doc = await tx.get(docPath)
+      if (!doc.exists) return null
+      tx.delete(docPath)
+      return doc.data as unknown as BlobMeta
+    }),
   objects,
+  uploadId: () => randomBytes(8).toString('hex'),
   sha256: (bytes) => createHash('sha256').update(bytes).digest('hex'),
   isTrusted,
 }
@@ -59,7 +66,8 @@ export const handleBlobEndpoint: Handler = async (request, response) => {
         method: req.method,
         pathname: req.path,
         contentType: req.get('content-type') ?? undefined,
-        body: req.method === 'PUT' && raw ? new Uint8Array(raw) : undefined,
+        // The buffer itself, not a copy: it can be 25 MB.
+        body: req.method === 'PUT' && raw ? raw : undefined,
         json: req.method === 'POST' && req.body && typeof req.body === 'object' ? req.body : undefined,
         userRoles,
       },

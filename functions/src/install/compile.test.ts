@@ -683,6 +683,24 @@ describe('a storage area compiles with its limits and the metadata schema (#1136
     expect(c.blob).toEqual({ maxBytes: 1000 })
     expect(c.schema).toBe(BLOB_META_SCHEMA as never)
   })
+
+  test('a closed schema of its own still takes what /blob writes, and stays closed', async () => {
+    const { BLOB_META_SCHEMA } = await import('../collections/blob')
+    const before = Object.fromEntries(Object.entries(BLOB_META_SCHEMA.properties).filter(([field]) => field !== 'object'))
+    const c = compileCollection({
+      blob: { maxBytes: 1000 },
+      schema: { type: 'object', additionalProperties: false, properties: before },
+      access: [{ role: 'author', write: 'ALL' }],
+    } as never)
+    const meta = { path: 'a.png', contentType: 'image/png', bytes: 1, sha256: 'a'.repeat(64), object: 'b'.repeat(16) }
+    const write = (body: Record<string, unknown>) =>
+      runWritePipeline(
+        { method: 'POST', body, existing: null, config: c, userRoles: { name: 'x', contacts: [], roles: ['author'] } as never, fromBlob: true },
+        { now: () => 'now', isUnique: async () => true }
+      )
+    expect(await write(meta)).toMatchObject({ status: 'write' })
+    expect(await write({ ...meta, extra: 1 })).toMatchObject({ status: 'rejected', reason: 'schema' })
+  })
 })
 
 describe('a grant the validator would refuse compiles to one that admits nothing (0.5.0 review B2)', () => {

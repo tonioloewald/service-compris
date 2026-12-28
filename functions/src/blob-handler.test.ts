@@ -43,10 +43,11 @@ const areas: CollectionMap = {
 function fakes(opts: { canSign?: boolean; commitRefuses?: boolean; commitThrows?: boolean } = {}) {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string }>()
   const metas = new Map<string, BlobMeta & Record<string, unknown>>()
+  let uploads = 0
   const deps: BlobDeps = {
     collectionsFor: async () => areas,
     getMeta: async (p) => metas.get(p) ?? null,
-    commitMeta: async (p, meta, _c, _u, method): Promise<CommitOutcome> => {
+    commitMeta: async (p, meta, _c, _u, { method, removing } = {}): Promise<CommitOutcome> => {
       if (opts.commitThrows) throw new Error('store down')
       if (method === 'POST' && metas.has(p)) {
         return { status: 'refused', refusal: { p, reason: 'exists', message: 'exists' } }
@@ -54,10 +55,20 @@ function fakes(opts: { canSign?: boolean; commitRefuses?: boolean; commitThrows?
       if (opts.commitRefuses) {
         return { status: 'refused', refusal: { p, reason: 'schema', message: 'nope' } }
       }
+      const replaced = [p, ...(removing ? [removing.p] : [])].flatMap((at) => {
+        const data = metas.get(at)
+        return data ? [{ p: at, data }] : []
+      })
       metas.set(p, { ...meta, _by: { uid: 'u1' } })
-      return { status: 'committed', out: [{ p }], unchanged: [] }
+      if (removing) metas.delete(removing.p)
+      return { status: 'committed', out: [{ p }], unchanged: [], replaced }
     },
-    deleteMeta: async (p) => void metas.delete(p),
+    deleteMeta: async (p) => {
+      const was = metas.get(p) ?? null
+      metas.delete(p)
+      return was
+    },
+    uploadId: () => String(++uploads).padStart(16, '0'),
     objects: {
       put: async (k, bytes, contentType) => void objects.set(k, { bytes, contentType }),
       delete: async (k) => void objects.delete(k),
@@ -109,19 +120,19 @@ describe('PUT', () => {
     expect(r).toMatchObject({ kind: 'json', status: 200, body: { status: 'stored', bytes: 2 } })
     const meta = metas.get('blog:public/hello.txt')
     expect(meta).toMatchObject({ path: 'hello.txt', contentType: 'text/plain', bytes: 2 })
-    expect(objects.has(objectKey('blog:public', 'hello.txt', must(meta).sha256))).toBe(true)
+    expect(objects.has(objectKey('blog:public', 'hello.txt', must(meta)))).toBe(true)
   })
 
   test('an identical re-upload is unchanged; a replace swaps keys and deletes the OLD object after the commit', async () => {
     const { deps, objects, metas } = fakes()
     await handleBlob(putReq('/blob/blog:public/a.txt', 'one'), deps)
-    const first = must(metas.get('blog:public/a.txt')).sha256
+    const first = must(metas.get('blog:public/a.txt'))
     expect(await handleBlob(putReq('/blob/blog:public/a.txt', 'one'), deps)).toMatchObject({
       body: { status: 'unchanged' },
     })
     await handleBlob(putReq('/blob/blog:public/a.txt', 'two'), deps)
-    const second = must(metas.get('blog:public/a.txt')).sha256
-    expect(second).not.toBe(first)
+    const second = must(metas.get('blog:public/a.txt'))
+    expect(second.sha256).not.toBe(first.sha256)
     expect(objects.has(objectKey('blog:public', 'a.txt', first))).toBe(false)
     expect(objects.has(objectKey('blog:public', 'a.txt', second))).toBe(true)
   })
@@ -139,12 +150,12 @@ describe('PUT', () => {
   test('a failed REPLACE keeps the old file intact and referenced', async () => {
     const good = fakes()
     await handleBlob(putReq('/blob/blog:public/k.txt', 'old'), good.deps)
-    const oldSha = must(good.metas.get('blog:public/k.txt')).sha256
+    const old = must(good.metas.get('blog:public/k.txt'))
     // Now the commit starts refusing: the replace must not disturb the old file.
     good.deps.commitMeta = async (p) => ({ status: 'refused', refusal: { p, reason: 'schema', message: 'x' } })
     await handleBlob(putReq('/blob/blog:public/k.txt', 'new'), good.deps)
-    expect(must(good.metas.get('blog:public/k.txt')).sha256).toBe(oldSha)
-    expect(good.objects.has(objectKey('blog:public', 'k.txt', oldSha))).toBe(true)
+    expect(must(good.metas.get('blog:public/k.txt'))).toEqual(old)
+    expect(good.objects.has(objectKey('blog:public', 'k.txt', old))).toBe(true)
     expect(good.objects.size).toBe(1)
   })
 
@@ -264,7 +275,8 @@ describe('MOVE', () => {
     expect(await handleBlob(move('a.txt', 'b.txt'), deps)).toMatchObject({ body: { status: 'moved' } })
     expect(metas.has('blog:public/a.txt')).toBe(false)
     expect(metas.get('blog:public/b.txt')).toMatchObject({ path: 'b.txt', sha256: sha })
-    expect([...objects.keys()]).toEqual([objectKey('blog:public', 'b.txt', sha)])
+    expect(must(metas.get('blog:public/b.txt')).sha256).toBe(sha)
+    expect([...objects.keys()]).toEqual([objectKey('blog:public', 'b.txt', must(metas.get('blog:public/b.txt')))])
   })
 
   test('never clobbers an occupied destination', async () => {
@@ -396,60 +408,53 @@ describe('0.3.0 review remediation', () => {
   test('M1: same bytes with a new type never rewrites the live object; delivery uses the metadata type', async () => {
     const { deps, objects, metas } = fakes()
     await handleBlob(putReq('/blob/blog:public/a.png', 'img', 'image/png'), deps)
-    let puts = 0
+    const [live] = [...objects.keys()]
+    const written: string[] = []
     const realPut = deps.objects.put
     deps.objects.put = async (...a) => {
-      puts++
+      written.push(a[0])
       return realPut(...a)
     }
     const r = await handleBlob(putReq('/blob/blog:public/a.png', 'img', 'image/webp'), deps)
     expect(r).toMatchObject({ body: { status: 'replaced' } })
-    expect(puts).toBe(0)
-    expect(objects.size).toBe(1)
+    expect(written).not.toContain(live)
+    expect([...objects.keys()]).toEqual(written)
     expect(must(metas.get('blog:public/a.png')).contentType).toBe('image/webp')
     const g = await handleBlob({ method: 'GET', pathname: '/blob/blog:public/a.png', userRoles: anonymousUser }, deps)
     expect((g as { url: string }).url).toContain('type=image/webp')
   })
 
-  test('re-review 2: a non-reader\'s matching PUT still uploads (no fast path to time)', async () => {
+  test('re-reviews 2 and 3: a non-reader\'s upload does the same storage work whether its bytes match or not', async () => {
     const admin = who([ROLES.admin, ROLES.author])
-    const { deps, objects, metas } = fakes()
-    await handleBlob(putReq('/blob/lib:dropbox/d.txt', 'secret', 'text/plain', admin), deps)
-    let puts = 0
-    const realPut = deps.objects.put
-    deps.objects.put = async (...a) => {
-      puts++
-      return realPut(...a)
+    const workFor = async (body: string) => {
+      const { deps, objects, metas } = fakes()
+      await handleBlob(putReq('/blob/lib:dropbox/d.txt', 'secret', 'text/plain', admin), deps)
+      const work: string[] = []
+      const { put, delete: remove } = deps.objects
+      deps.objects.put = async (...a) => {
+        work.push('put')
+        return put(...a)
+      }
+      deps.objects.delete = async (k) => {
+        work.push('delete')
+        return remove(k)
+      }
+      await handleBlob(putReq('/blob/lib:dropbox/d.txt', body), deps)
+      expect([...objects.keys()]).toEqual([objectKey('lib:dropbox', 'd.txt', must(metas.get('lib:dropbox/d.txt')))])
+      return work
     }
-    await handleBlob(putReq('/blob/lib:dropbox/d.txt', 'secret'), deps)
-    expect(puts).toBe(1)
-    // …and the live object survives it: same key, same bytes, still referenced.
-    expect(objects.size).toBe(1)
-    expect(must(metas.get('lib:dropbox/d.txt')).sha256).toBe(createHash('sha256').update('secret').digest('hex'))
+    expect(await workFor('secret')).toEqual(['put', 'delete'])
+    expect(await workFor('secreT')).toEqual(['put', 'delete'])
   })
 
-  test('re-review 3: a non-reader\'s MISS does not wait for the old object\'s delete (no timing tell)', async () => {
-    const admin = who([ROLES.admin, ROLES.author])
+  test('a refused upload is never hashed', async () => {
     const { deps } = fakes()
-    await handleBlob(putReq('/blob/lib:dropbox/d.txt', 'secret', 'text/plain', admin), deps)
-    deps.objects.delete = () => new Promise(() => undefined) // never completes
-    const r = await Promise.race([
-      handleBlob(putReq('/blob/lib:dropbox/d.txt', 'guess!'), deps),
-      new Promise((resolve) => setTimeout(() => resolve('waited on the delete'), 200)),
-    ])
-    expect(r).toMatchObject({ status: 200, body: { status: 'replaced' } })
-  })
-
-  test('re-review 3: a READER still waits for the delete (nothing to hide, and the cleanup is reliable)', async () => {
-    const admin = who([ROLES.admin, ROLES.author])
-    const { deps } = fakes()
-    await handleBlob(putReq('/blob/lib:dropbox/d.txt', 'one', 'text/plain', admin), deps)
-    deps.objects.delete = () => new Promise(() => undefined)
-    const r = await Promise.race([
-      handleBlob(putReq('/blob/lib:dropbox/d.txt', 'two', 'text/plain', admin), deps),
-      new Promise((resolve) => setTimeout(() => resolve('waited on the delete'), 200)),
-    ])
-    expect(r).toBe('waited on the delete')
+    deps.sha256 = () => {
+      throw new Error('hashed')
+    }
+    for (const req of [putReq('/blob/blog:public/a.txt', 'x', 'text/plain', anonymousUser), putReq('/blob/blog:public/a.txt', 'x'.repeat(1001)), putReq('/blob/blog:public/_a.txt', 'x')]) {
+      expect(await handleBlob(req, deps)).toMatchObject({ kind: 'error' })
+    }
   })
 })
 
@@ -472,7 +477,7 @@ describe('import: a legacy file into a storage area, on the server (board #2486)
     const sha = createHash('sha256').update('pixels').digest('hex')
     expect(r).toMatchObject({ status: 200, body: { status: 'imported', path: 'Character-Sheet.png', bytes: 6, sha256: sha } })
     expect(objects.has('blog/Character Sheet.png')).toBe(true)
-    expect(objects.has(objectKey('blog:public', 'Character-Sheet.png', sha))).toBe(true)
+    expect(objects.has(objectKey('blog:public', 'Character-Sheet.png', must(metas.get('blog:public/Character-Sheet.png'))))).toBe(true)
     expect(must(metas.get('blog:public/Character-Sheet.png'))).toMatchObject({ contentType: 'image/png', bytes: 6, sha256: sha, _by: { uid: 'u1' } })
   })
 

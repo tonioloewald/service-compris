@@ -10,6 +10,7 @@ import type { CollectionMap } from './collections/access'
 import type { UserRoles } from './collections/roles'
 import {
   commitWrites,
+  type CommitDeps,
   type CommitOutcome,
   type TransactionalWrite,
 } from './collections/commit'
@@ -23,8 +24,8 @@ export async function commitTransactionally(
   writes: TransactionalWrite[],
   collections: CollectionMap,
   userRoles: UserRoles,
-  /** `accessDecided`: see CommitDeps. Only a caller that decided ALL itself. */
-  { accessDecided = false }: { accessDecided?: boolean } = {}
+  /** See CommitDeps. Only a caller that decided ALL itself. */
+  { accessDecided = false, removing }: Pick<CommitDeps, 'accessDecided' | 'removing'> = {}
 ): Promise<CommitOutcome> {
   // A write to a collection that stamps or compares the caller's person makes
   // their person first (D34, #5031). A first write the rules then refuse
@@ -36,5 +37,6 @@ export async function commitTransactionally(
   return commitWrites(dataStore, writes, collections, caller, {
     warn: (message, error) => log.warn(message, error),
     accessDecided,
+    removing,
   })
 }

@@ -93,6 +93,12 @@ export interface WritePipelineInput {
    * takes the content.
    */
   guards?: WriteGuard[]
+  /**
+   * This write comes from `/blob`, which has stored the file the document
+   * describes. Without it a write to a storage area is refused: it could make
+   * a metadata document with no file behind it (#1136).
+   */
+  fromBlob?: boolean
 }
 
 /**
@@ -115,6 +121,7 @@ export type WriteOutcome =
         | 'unattributed'
         | 'immutable'
         | 'forbidden'
+        | 'refused'
       message: string
       details?: Array<{ path: string; message: string }>
     }
@@ -264,6 +271,10 @@ export async function runWritePipeline(
   // the two told someone else's row from a free id (0.5.0 review B3).
   if (guards && !exists && method !== 'POST') {
     return { status: 'rejected', reason: 'forbidden', message: 'not found' }
+  }
+
+  if (config.blob && !input.fromBlob) {
+    return { status: 'rejected', reason: 'refused', message: 'files in a storage area are written through /blob' }
   }
 
   // Existence guards — POST creates, PUT/PATCH update.

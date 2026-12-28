@@ -720,6 +720,10 @@ What to know:
 - **Size and hash are measured by the server**, never taken from the client.
   Re-uploading identical bytes returns `unchanged`; changed bytes return
   `replaced`. A move never overwrites: an occupied destination is `403 exists`.
+  If the file is replaced while it is being moved, the move is `409 conflict`
+  and the new version stays where it is.
+- **A read grant is for the whole file.** One that names only some fields (with
+  `project`) hides the others from a listing, not the file itself.
 - **Metadata is written only through `/blob`.** A `/doc` or `/docs` write to a
   storage area is `403 refused`, so a metadata document always means the file
   exists. Each one carries `_by` provenance like any document.

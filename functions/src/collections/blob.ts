@@ -59,6 +59,11 @@ export interface BlobMeta {
   bytes: number
   /** Hex sha256 of the bytes — lets a reader verify, and a writer dedupe. */
   sha256: string
+  /**
+   * Which upload's bytes these are: the id in the stored object's key
+   * (`objectKey`). Absent on files stored before 0.9.0.
+   */
+  object?: string
   width?: number
   height?: number
 }
@@ -75,6 +80,7 @@ export const BLOB_META_SCHEMA = {
     contentType: { type: 'string' },
     bytes: { type: 'integer', minimum: 0 },
     sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    object: { type: 'string', pattern: '^[0-9a-f]{16}$' },
     width: { type: 'integer', minimum: 1 },
     height: { type: 'integer', minimum: 1 },
   },
@@ -97,8 +103,8 @@ export const MAX_BLOB_PATH = 512
 /**
  * Is `path` a safe file path within an area?
  *
- * Deliberately narrow: segments of letters, digits, `.`, `_`, `-`, not
- * starting with a dot (no `.`/`..`, no hidden files), separated by single
+ * Deliberately narrow: segments of letters, digits, `.`, `_`, `-`, each
+ * starting with a letter or digit (no `.`/`..`, no hidden files), separated by single
  * `/`. It becomes both a substrate key and part of a URL, so anything that
  * would need escaping — or could climb out of the area — is refused rather
  * than normalised.
@@ -109,7 +115,7 @@ export function validateBlobPath(path: unknown): string | null {
   const segments = path.split('/')
   for (const s of segments) {
     if (!SEGMENT.test(s)) {
-      return `"${path}" has an invalid segment — use letters, digits, ".", "_" and "-", not starting with "."`
+      return `"${path}" has an invalid segment — use letters, digits, ".", "_" and "-", each part starting with a letter or digit`
     }
   }
   return null
@@ -193,6 +199,12 @@ export const SIGNED_TTL_SECONDS = 300
  * A filter grant (a visibility rule) is evaluated against the METADATA
  * document — the same row `/docs` would filter — so a rule like "tagged
  * public" means the same thing for the file as for its listing.
+ *
+ * ANY read grant that admits the row releases the whole file, one that names
+ * only some fields included: `read: ['path']` hides the size and type from a
+ * listing, not the file. A file has no fields to withhold, and refusing it
+ * would make such a grant mean "may see that this exists". To list files
+ * without releasing them, keep the listing in a collection of its own.
  */
 export async function decideRead(
   collections: CollectionMap,

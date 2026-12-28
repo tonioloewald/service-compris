@@ -437,23 +437,13 @@ describe('rejectionStatus — the one refusal-to-status map (0.2.0 review)', () 
 // tested by behaviour in install/claim-ceremony.test.ts.
 
 describe('storage areas are written ONLY through /blob (#1136)', () => {
-  test('/doc refuses writes and deletes to an area, before any commit path', () => {
-    const write = docTs.slice(docTs.indexOf("case 'POST':"))
-    expect(write).toMatch(/if \(config\.blob\) \{[\s\S]*?'refused'/)
-    expect(write.indexOf('config.blob')).toBeLessThan(write.indexOf('commitTransactionally('))
-    const del = docTs.slice(docTs.indexOf("case 'DELETE':"), docTs.indexOf("case 'POST':"))
-    expect(del).toMatch(/config\.blob\)[\s\S]*?'refused'/)
-    expect(del.indexOf('config.blob')).toBeLessThan(del.indexOf('store.delete('))
-  })
-  test('a /docs batch refuses a write to an area', () => {
-    expect(docsTs).toMatch(/collections\[cp\]\?\.blob[\s\S]*?'refused'/)
-  })
+  // The refusals themselves are asked of the endpoints: one-answer.test.ts.
   test('the endpoint reaches storage only through ports: the store and the Files port', () => {
     const ep = src('blob-endpoint.ts')
     expect(ep).not.toContain('firebase-admin')
     expect(ep).toMatch(/const objects = files\.objects/)
     expect(ep).toMatch(/dataStore\.get\(docPath\)/)
-    expect(ep).toMatch(/dataStore\.delete\(docPath\)/)
+    expect(ep).toMatch(/dataStore\.transaction\(/)
     expect(ep).toMatch(/objects\.read\(result\.key\)/)
   })
   test('the endpoint is exported, marks responses no-store first, and ships in the platform profile', () => {

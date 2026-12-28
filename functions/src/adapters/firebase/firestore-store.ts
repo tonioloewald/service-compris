@@ -254,6 +254,7 @@ export function firestoreTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> 
           t.set(docRef(path), data)
         }
       },
+      delete: (path) => void t.delete(docRef(path)),
     }
     return fn(tx)
   }).catch((e) => {

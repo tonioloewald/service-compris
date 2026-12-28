@@ -549,8 +549,14 @@ export function compileCollection(
   if (collection.blob) {
     config.blob = { ...collection.blob }
     // A storage area's metadata documents are written only by /blob, which
-    // writes exactly BLOB_META_SCHEMA's shape.
-    if (!collection.schema) config.schema = BLOB_META_SCHEMA as never
+    // writes exactly BLOB_META_SCHEMA's shape. An area with a closed schema of
+    // its own was written against the shape before `object` (#2485), so it is
+    // given that field rather than refusing every upload.
+    const own = collection.schema as { properties?: Record<string, unknown>; additionalProperties?: unknown } | undefined
+    if (!own) config.schema = BLOB_META_SCHEMA as never
+    else if (own.additionalProperties === false && !own.properties?.object) {
+      config.schema = { ...own, properties: { ...own.properties, object: BLOB_META_SCHEMA.properties.object } } as never
+    }
   }
   if (collection.unique) config.unique = collection.unique
   if (collection.tagFields) config.tagFields = collection.tagFields

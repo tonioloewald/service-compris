@@ -843,6 +843,46 @@ export function storeConformance(
       )
     })
 
+    describe('transaction delete', () => {
+      test(
+        'lands with the writes, a missing document is no error, and it frees the path for a later write',
+        async () => {
+          const c = fresh('txdel')
+          const store = await harness.make({ [`${c}/a`]: { n: 1 }, [`${c}/again`]: { old: 1 } })
+          await store.transaction(async (tx) => {
+            const { data } = await tx.get(`${c}/a`)
+            tx.set(`${c}/b`, data)
+            tx.delete(`${c}/a`)
+            tx.delete(`${c}/never`)
+            tx.delete(`${c}/again`)
+            tx.set(`${c}/again`, { fresh: 1 }, { merge: true })
+          })
+          expect((await store.get(`${c}/a`)).exists).toBe(false)
+          expect((await store.get(`${c}/b`)).data).toEqual({ n: 1 })
+          expect((await store.get(`${c}/again`)).data).toEqual({ fresh: 1 })
+        },
+        timeout
+      )
+
+      test(
+        'a throw keeps the document, and a read after a delete is refused',
+        async () => {
+          const c = fresh('txdel')
+          const store = await harness.make({ [`${c}/a`]: { n: 1 } })
+          await expect(store.transaction(async (tx) => {
+            tx.delete(`${c}/a`)
+            throw new Error('abandon')
+          })).rejects.toThrow('abandon')
+          await expect(store.transaction(async (tx) => {
+            tx.delete(`${c}/a`)
+            await tx.get(`${c}/a`)
+          })).rejects.toThrow()
+          expect((await store.get(`${c}/a`)).data).toEqual({ n: 1 })
+        },
+        timeout
+      )
+    })
+
     describe('transaction write order', () => {
       test(
         'two writes to one path in one transaction apply in order: a merge sees the write before it',

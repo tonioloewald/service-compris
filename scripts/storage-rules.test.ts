@@ -3,8 +3,8 @@
  * allowlist /stored uses (functions/src/legacy-storage.ts). Storage areas
  * share the bucket and are served only by /blob (0.3.0 reviews: B2, re-review
  * G2, re-review 2 B1). The live proof is verify-blob.js; this fails in
- * `bun test` if the rules regress. A rules-emulator test would be stronger
- * (board #2485).
+ * `bun test` if the rules regress, as text. The rules themselves are asked, on
+ * the Storage emulator, by functions/src/adapters/firebase/storage.integration.test.ts.
  */
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - bun:test types intermittently available
@@ -39,10 +39,8 @@ describe('storage.rules: reads are an allowlist of the legacy folders', () => {
   test('the rules parse into some read grants (the test is looking at something)', () => {
     expect(readGrants().length).toBeGreaterThan(0)
   })
-  test('every read grant is inside a legacy folder — never a wildcard, never an area', () => {
-    for (const first of readGrants()) {
-      expect(LEGACY_FOLDERS as readonly string[]).toContain(first)
-    }
+  test('the read grants are exactly the legacy folders — never a wildcard, never an area, and none missing', () => {
+    expect([...new Set(readGrants())].sort()).toEqual([...LEGACY_FOLDERS].sort())
   })
   test('direct writes are retired except the legacy public/ folder (board #2486)', () => {
     // blog/ was copied into blog:public (2026-10-05) and is read-only; new

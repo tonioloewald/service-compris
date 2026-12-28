@@ -429,7 +429,7 @@ later.push((d) => values.some((v) => sameValue(fieldValue(d, f), v)))
 
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.serial(async () => {
-      const pending: Array<[string, Record<string, unknown>, boolean]> = []
+      const pending: Array<[string, Record<string, unknown> | null, boolean]> = []
       let writing = false
       const tx: Tx = {
         get: async (path) => {
@@ -447,6 +447,10 @@ later.push((d) => values.some((v) => sameValue(fieldValue(d, f), v)))
             JSON.parse(JSON.stringify(data)),
             options?.merge === true,
           ])
+        },
+        delete: (path) => {
+          writing = true
+          pending.push([path, null, false])
         },
       }
       await this.untilFree(() => this.db.exec('BEGIN IMMEDIATE'))

@@ -242,6 +242,7 @@ export type RejectionReason =
   | 'unattributed'
   | 'immutable'
   | 'forbidden'
+  | 'refused'
   | 'too-large'
 
 export function rejectionStatus(reason: RejectionReason): number {
@@ -257,6 +258,7 @@ export function rejectionStatus(reason: RejectionReason): number {
     case 'exists':
     case 'missing':
     case 'unattributed':
+    case 'refused':
       return 403
     case 'immutable':
       return 409

@@ -14,7 +14,8 @@ test('tests run against the emulators, under a demo- project, with dummy credent
   expect(process.env.FIRESTORE_EMULATOR_HOST).toBe(process.env.TEST_FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080')
   expect(process.env.FIRESTORE_EMULATOR_HOST).toMatch(/^127\.0\.0\.1:\d+$/)
   expect(process.env.FIREBASE_AUTH_EMULATOR_HOST).toBe('127.0.0.1:9099')
-  expect(process.env.FIREBASE_STORAGE_EMULATOR_HOST).toBe('127.0.0.1:9199')
+  expect(process.env.FIREBASE_STORAGE_EMULATOR_HOST).toBe(process.env.TEST_STORAGE_EMULATOR_HOST ?? '127.0.0.1:9199')
+  expect(process.env.STORAGE_EMULATOR_HOST).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
   expect(process.env.GCLOUD_PROJECT).toStartWith('demo-')
   const credentials = JSON.parse(
     readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '', 'utf8')

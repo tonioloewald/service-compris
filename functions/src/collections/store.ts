@@ -83,6 +83,8 @@ export interface Tx {
    * without its must-exist rule).
    */
   set(path: string, data: Record<string, unknown>, options?: { merge?: boolean }): void
+  /** Remove a document with the rest of the commit. A missing one is not an error. */
+  delete(path: string): void
 }
 
 export interface Store {
@@ -469,7 +471,7 @@ export class MemoryStore implements Store {
 
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     const run = async (): Promise<T> => {
-      const pending: Array<[string, Record<string, unknown>, boolean]> = []
+      const pending: Array<[string, Record<string, unknown> | null, boolean]> = []
       let writing = false
       const tx: Tx = {
         get: async (path) => {
@@ -484,18 +486,27 @@ export class MemoryStore implements Store {
           writing = true
           pending.push([path, clone(data), options?.merge === true])
         },
+        delete: (path) => {
+          writing = true
+          pending.push([path, null, false])
+        },
       }
       const result = await fn(tx)
       // The writes folded IN ORDER (a second write to a path sees the first, as
       // in SQLite and Firestore; 0.8.1 review, M3), then every document as it
       // would land checked before any is written: the commit is all or nothing,
       // and a merge can push a document over the 1 MiB ceiling (#5052).
-      const landing = new Map<string, Record<string, unknown>>()
+      // null: the document is gone, including to a merge that follows.
+      const landing = new Map<string, Record<string, unknown> | null>()
       for (const [path, data, merge] of pending) {
-        landing.set(path, merge ? { ...(landing.get(path) ?? this.docs.get(path) ?? {}), ...data } : data)
+        const under = landing.has(path) ? landing.get(path) : this.docs.get(path)
+        landing.set(path, merge ? { ...(under ?? {}), ...data } : data)
       }
-      for (const [path, data] of landing) assertFits(path, data)
-      for (const [path, data] of landing) this.docs.set(path, data)
+      for (const [path, data] of landing) if (data) assertFits(path, data)
+      for (const [path, data] of landing) {
+        if (data) this.docs.set(path, data)
+        else this.docs.delete(path)
+      }
       return result
     }
     const next = this.queue.then(run, run)

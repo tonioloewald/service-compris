@@ -53,8 +53,12 @@ if (!/^127\.0\.0\.1:\d{2,5}$/.test(firestoreHost)) {
 }
 process.env.FIRESTORE_EMULATOR_HOST = firestoreHost
 process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
-process.env.FIREBASE_STORAGE_EMULATOR_HOST = '127.0.0.1:9199'
-process.env.STORAGE_EMULATOR_HOST = 'http://127.0.0.1:9199'
+const storageHost = process.env.TEST_STORAGE_EMULATOR_HOST ?? '127.0.0.1:9199'
+if (!/^127\.0\.0\.1:\d{2,5}$/.test(storageHost)) {
+  throw new Error(`TEST_STORAGE_EMULATOR_HOST must be 127.0.0.1:<port>, not ${storageHost}`)
+}
+process.env.FIREBASE_STORAGE_EMULATOR_HOST = storageHost
+process.env.STORAGE_EMULATOR_HOST = `http://${storageHost}`
 process.env.GCLOUD_PROJECT = 'demo-test'
 process.env.GOOGLE_CLOUD_PROJECT = 'demo-test'
 process.env.GOOGLE_APPLICATION_CREDENTIALS = credentials

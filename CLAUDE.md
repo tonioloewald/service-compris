@@ -115,7 +115,7 @@ Tests come in two flavors. Unit tests (`*.test.ts`, e.g. `access.test.ts`) run s
 
 Run client tests as `bun test ./src ./scripts ./extensions` (what `bun run test` does). The root `bunfig.toml` ignores `functions/` (`pathIgnorePatterns`): under the client's happy-dom preload the functions suite **hangs** at `rooms-socket.test.ts`, and a bare `bun test` or `bun test src` from the root used to reach it. So functions tests run only from `functions/` (or through `bun run test`). `bun run preflight` runs every gate in order: the library build, typecheck, client tests, functions tests, lint and an import of the packed tarball.
 
-The Firestore emulator the tests use is `127.0.0.1:8080`. When something else holds that port, start the emulator on another and set `TEST_FIRESTORE_EMULATOR_HOST=127.0.0.1:<port>`; `functions/test-setup.ts` refuses anything that isn't loopback.
+The Firestore emulator the tests use is `127.0.0.1:8080`. When something else holds that port, start the emulator on another and set `TEST_FIRESTORE_EMULATOR_HOST=127.0.0.1:<port>`; `functions/test-setup.ts` refuses anything that isn't loopback. `TEST_STORAGE_EMULATOR_HOST` does the same for Storage (9199), which `storage.integration.test.ts` needs to ask `storage.rules` itself.
 
 **Emulator note:** the global `firebase-tools` was **10.1.0** until late September 2026, which crashed the functions emulator under firebase-functions v7 (it calls the removed `functions.config()`). It is now **15.x** (15.28.2 as of 2026-10-01), so that failure should be gone, but `bun start-emulated` has not been re-verified since the upgrade. The scripts here use `npx -y firebase-tools@latest`, which always works:
 

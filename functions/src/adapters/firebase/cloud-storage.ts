@@ -19,13 +19,22 @@ export function cloudStorageObjects(deps: {
   let signingWarned = false
   return {
     put: async (key, bytes, contentType) => {
-      await bucket().file(key).save(Buffer.from(bytes), { contentType, resumable: false })
+      // A view of the same memory: `Buffer.from(bytes)` would copy the upload.
+      await bucket().file(key).save(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), { contentType, resumable: false })
     },
     delete: async (key) => {
       await bucket().file(key).delete({ ignoreNotFound: true })
     },
     copy: async (from, to) => {
-      await bucket().file(from).copy(bucket().file(to))
+      // The type and nothing else. A plain copy brings the source's custom
+      // metadata, and a file the Storage SDK uploaded has a download token
+      // there: a link that skips every rule, for good (#2485). Metadata given
+      // here replaces the source's, but only if there is some: an empty map
+      // can be read as none given.
+      const [{ contentType }] = await bucket().file(from).getMetadata()
+      await bucket()
+        .file(from)
+        .copy(bucket().file(to), { contentType: contentType ?? 'application/octet-stream', metadata: { writer: 'blob' } })
     },
     head: async (key) => {
       const file = bucket().file(key)

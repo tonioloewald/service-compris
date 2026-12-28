@@ -407,14 +407,6 @@ const answerDoc = async (
       //      write-pipeline.ts. Self-exclusion is bound HERE; a fresh 2-arg
       //      implementation that ignores `ref` would fail every update.
 
-      // A storage area's documents describe files and are written ONLY by
-      // /blob, which stores the bytes first (#1136). A direct write here could
-      // make a metadata document with no file behind it.
-      if (config.blob) {
-        fail(res, 403, 'refused', 'files in a storage area are written through /blob')
-        break
-      }
-
       // An IMMUTABLE or SEQUENCED collection commits through the transactional
       // path /docs uses (#1184): existence, the pipeline, uniqueness and the
       // sequence counter are all read INSIDE one transaction. On the path below

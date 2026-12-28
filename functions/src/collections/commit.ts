@@ -54,6 +54,12 @@ export type CommitOutcome =
        * each document's seq with a GET apiece (#5128).
        */
       unchanged: Array<{ p: string; seq?: number }>
+      /**
+       * Each document this commit replaced or removed, as the transaction read
+       * it. Only with `accessDecided`, for that caller's own clean-up and never
+       * for a response: it holds stored fields the requester may not read.
+       */
+      replaced?: Array<{ p: string; data: Record<string, unknown> }>
     }
   | { status: 'refused'; refusal: Refusal }
 
@@ -64,11 +70,18 @@ export interface CommitDeps {
   warn?: (message: string, error: unknown) => void
   /**
    * The caller already decided this principal may write ALL here, for the
-   * method it means (only `/blob`, whose own decision is `=== ALL`). Without
-   * it every write is re-checked inside the transaction, with the method the
+   * method it means (only `/blob`, whose own decision is `=== ALL`, and which
+   * alone may write a storage area's documents). Without it every write is re-checked inside the transaction, with the method the
    * upsert actually resolves to.
    */
   accessDecided?: boolean
+  /**
+   * A document to remove in the same commit, whose removal the caller has
+   * already decided (a `/blob` move's source). `is` is asked about the document
+   * the transaction reads: gone is refused as `missing`, and a different one
+   * as `conflict`, so the caller never removes a version it hasn't seen.
+   */
+  removing?: { p: string; is: (data: Record<string, unknown>) => boolean }
 }
 
 const refuse = (refusal: Refusal) =>
@@ -91,6 +104,7 @@ export async function commitWrites(
     out: Array<{ p: string; seq?: number }>
     unchanged: Array<{ p: string; seq?: number }>
     committed: Array<{ w: TransactionalWrite; data: Record<string, unknown>; before?: Record<string, unknown> }>
+    removed?: { p: string; data: Record<string, unknown> }
   }
   try {
     results = await store.transaction(async (tx) => {
@@ -103,6 +117,14 @@ export async function commitWrites(
       const unchanged: Array<{ p: string; seq?: number }> = []
 
       // ── PHASE 1: every read. ────────────────────────────────────────────
+      let removed: { p: string; data: Record<string, unknown> } | undefined
+      if (deps.removing) {
+        const { p, is } = deps.removing
+        const snapshot = await tx.get(p)
+        if (!snapshot.exists) throw refuse({ p, reason: 'missing', message: 'no such document' })
+        if (!is(snapshot.data)) throw refuse({ p, reason: 'conflict', message: 'it changed while this was being done; try again' })
+        removed = { p, data: snapshot.data }
+      }
       const claims = new BatchUniqueClaims()
       for (const w of writes) {
         const snapshot = await tx.get(w.p)
@@ -133,6 +155,7 @@ export async function commitWrites(
             path: w.p,
             config,
             userRoles,
+            fromBlob: deps.accessDecided,
             ...(Array.isArray(writeAccess) ? { guards: writeAccess } : {}),
           },
           {
@@ -219,7 +242,8 @@ export async function commitWrites(
       for (const { path, next } of counters.values()) {
         tx.set(path, { value: next - 1, at: now }, { merge: true })
       }
-      return { out, unchanged, committed: prepared }
+      if (removed) tx.delete(removed.p)
+      return { out, unchanged, committed: prepared, removed }
     })
   } catch (e) {
     const refusal = (e as { refusal?: Refusal }).refusal
@@ -248,6 +272,27 @@ export async function commitWrites(
       deps.warn?.(`afterWrite failed for ${w.p}:`, e)
     }
   }
+  const { removed } = results
+  if (removed) {
+    // As /doc runs it for a DELETE.
+    try {
+      await collections[collectionPath(removed.p)]?.afterWrite?.(removed.data, userRoles, { path: removed.p, before: removed.data })
+    } catch (e) {
+      deps.warn?.(`afterWrite failed for ${removed.p}:`, e)
+    }
+  }
 
-  return { status: 'committed', out: results.out, unchanged: results.unchanged }
+  return {
+    status: 'committed',
+    out: results.out,
+    unchanged: results.unchanged,
+    ...(deps.accessDecided
+      ? {
+        replaced: [
+          ...results.committed.flatMap(({ w, before }) => (before ? [{ p: w.p, data: before }] : [])),
+          ...(removed ? [removed] : []),
+        ],
+      }
+      : {}),
+  }
 }

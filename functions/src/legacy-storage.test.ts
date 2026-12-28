@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { legacyObjectPath, storedObjectPath } from './legacy-storage'
+import { LEGACY_FOLDERS, legacyObjectPath, storedObjectPath } from './legacy-storage'
 import { objectKey } from './blob-handler'
 
 describe('legacyObjectPath — what the legacy readers may touch', () => {
@@ -11,10 +11,16 @@ describe('legacyObjectPath — what the legacy readers may touch', () => {
   })
 
   test('NEVER a storage area object — raw or encoded', () => {
-    const key = objectKey('blog:private', 'secret.txt', 'a'.repeat(64))
+    const key = objectKey('blog:private', 'secret.txt', { sha256: 'a'.repeat(64) })
     expect(legacyObjectPath(key)).toBeNull()
     expect(legacyObjectPath(encodeURIComponent(key))).toBeNull()
     expect(legacyObjectPath('blog%3Aprivate/secret.txt@aaaa')).toBeNull()
+  })
+
+  test('and no area can be keyed into a legacy folder', () => {
+    for (const area of LEGACY_FOLDERS) {
+      expect(() => objectKey(area, 'secret.txt', { sha256: 'a'.repeat(64) })).toThrow('legacy folder')
+    }
   })
 
   test('nothing outside the folders, no traversal, no junk', () => {

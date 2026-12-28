@@ -62,6 +62,18 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **The blog's "Edit Post" is disabled until a post is loaded** (#5991). It never
   was: its condition read a tosijs box, which is always true. A stored post with
   an empty body can be edited, and opening its link shows it, not the latest post.
+- **Two requests for one file can't lose it** (#2485). Uploads of the same bytes
+  shared a stored object, and one request's tidying up could delete what
+  another had just saved: changing a file and changing it straight back was
+  enough. Every upload is now an object of its own, named in the file's
+  metadata as `object`. Files already stored stay where they are.
+  - A move is one commit. Two moves of one file could both succeed, and a move
+    could delete a version uploaded while it ran; now the later one gets a 404,
+    or `409 conflict` when the file changed under it.
+  - An import or a move no longer brings a file's Firebase download token along.
+    That token is a link that skips the area's rules.
+  - A refused upload is refused before it is hashed, and a 25 MB one is no
+    longer copied twice in memory.
 - **Tables in blog posts** have room around their cells, shaded alternate rows
   and a coloured header, in light and dark. A wide one scrolls by itself.
 - **The GitHub repo is `tonioloewald/service-compris`** (#2926); it was
@@ -79,7 +91,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
     knew one by its zero fuel, which is no longer zero.
 - **For code that uses the library:** `UserRoles.userIds` is gone. Set
   `principal: { uid }` for who wrote, and `person` for whose rows they reach.
-  The identity port's `tokenFor` is replaced by `pairDevice`.
+  The identity port's `tokenFor` is replaced by `pairDevice`. `runWritePipeline`
+  refuses a write to a storage area unless it is given `fromBlob`, as `/doc` and
+  `/docs` always did, with a new rejection reason: `refused`. A store's
+  transaction can `delete`.
 
 ### Upgrading a host
 
@@ -108,6 +123,9 @@ prints counts, not whose anything is.
   in with Google, Apple, Microsoft or GitHub before you deploy. One who uses an
   email link or a password keeps the role and can't use it until they do. A
   sign-in by any other provider uses no role here.
+- **Going back loses sight of new files.** The previous version can't find a file
+  uploaded, moved or imported after the upgrade: it answers as if there were
+  none. Nothing is deleted, and the file is back when you upgrade again.
 - **Sandbox scripts** (`sandbox-token.js` and what uses it) sign their test
   people in at that level, which takes one IAM grant on the sandbox. The script
   prints the command when it is missing.

@@ -13,14 +13,20 @@
  *   POST   /blob  {op: "move", from: {area, path}, to: {area, path}}
  *   POST   /blob  {op: "import", from: "<legacy object path>", to: {area, path}}
  *
- * ## Consistency: object keys carry the content hash
+ * ## Consistency: every upload is its own object
  *
- * The bytes live at `objectKey(area, path, sha256)`. A replace writes NEW
- * bytes under a NEW key, commits the metadata, and only then deletes the old
- * object; a failure before the commit deletes the new object. So metadata
- * never points at the wrong bytes, and "a metadata document exists" always
- * means "its file exists". The worst a crash can leave is an orphaned object —
- * cost, never corruption.
+ * The bytes of one upload live at a key no other upload has: the content hash
+ * plus an id made for that upload, which the metadata records as `object`. A
+ * replace writes the new object, commits the metadata, then deletes the object
+ * that commit replaced; a commit that fails deletes only the object its own
+ * request wrote. So no request ever deletes an object another one relies on,
+ * and "a metadata document exists" always means "its file exists". The worst a
+ * crash can leave is an orphaned object: cost, never corruption.
+ *
+ * Until 0.9.0 the key was the hash alone. Two uploads of the same bytes then
+ * shared an object, and one request's clean-up could delete the file another
+ * had just committed (#2485). Those files keep their keys: no `object` in the
+ * metadata means the hash alone.
  */
 import {
   blobDocId,
@@ -37,14 +43,22 @@ import {
 } from './collections/blob'
 import type { CollectionMap } from './collections/access'
 import type { UserRoles } from './collections/roles'
-import type { CommitOutcome } from './commit'
+import type { CommitDeps, CommitOutcome } from './collections/commit'
 import { isLegacyObjectPath } from './legacy-storage'
 
 /** Largest body the endpoint accepts at all, whatever an area allows. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
-export const objectKey = (area: string, path: string, sha256: string): string =>
-  `${area}/${path}@${sha256.slice(0, 16)}`
+/**
+ * Where the file a metadata document describes is stored. Never in a legacy
+ * folder: the legacy readers serve those to anyone, whatever an area's rules
+ * say. An area's name has a namespace, so this refuses only a mistake.
+ */
+export function objectKey(area: string, path: string, meta: Pick<BlobMeta, 'sha256' | 'object'>): string {
+  const key = `${area}/${path}@${meta.sha256.slice(0, 16)}${meta.object ? `-${meta.object}` : ''}`
+  if (isLegacyObjectPath(key)) throw new Error(`a storage area can't be a legacy folder: ${area}`)
+  return key
+}
 
 export interface ObjectStore {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>
@@ -70,11 +84,18 @@ export interface BlobDeps {
     meta: BlobMeta,
     collections: CollectionMap,
     userRoles: UserRoles,
-    /** 'POST' = must not exist yet (a move); omitted = upsert (an upload). */
-    method?: 'POST'
+    options?: {
+      /** 'POST' = must not exist yet (a move, an import); omitted = upsert (an upload). */
+      method?: 'POST'
+      /** Removed in the same commit: a move's source, if it is still the one that was copied. */
+      removing?: CommitDeps['removing']
+    }
   ): Promise<CommitOutcome>
-  deleteMeta(docPath: string): Promise<void>
+  /** Remove a metadata document; returns the one that was there when it landed. */
+  deleteMeta(docPath: string): Promise<BlobMeta | null>
   objects: ObjectStore
+  /** A fresh id for one upload's object: 16 hex digits. */
+  uploadId(): string
   sha256(bytes: Uint8Array): string
   /** D35's trusted caller (`isTrusted`): only it is told a refusal was a refusal. */
   isTrusted(userRoles: UserRoles): boolean
@@ -130,6 +151,9 @@ const PUBLIC_SIGN_TTL = 3600
 /** Private files: never cached by anyone but the requester, and briefly. */
 const PRIVATE_CACHE = 'private, no-store'
 
+/** Stands in for the hash while an upload is decided; replaced before anything is stored. */
+const UNMEASURED = '0'.repeat(64)
+
 const metaPath = (area: string, path: string) => `${area}/${blobDocId(path)}`
 
 /** A refusal from blob.ts, as a response — `forbidden` stays OPAQUE for non-privileged callers. */
@@ -149,21 +173,40 @@ function refused(r: BlobRefusal, deps: BlobDeps, userRoles: UserRoles): BlobResp
 }
 
 /**
- * Roll back an object this request wrote — unless the committed metadata
- * references it. Keys are content-addressed, so a re-PUT of the live bytes is
- * never rolled back at all (the caller skips it); this covers a NEW object.
- * NARROWED, not closed: two concurrent PUTs of the same new bytes, one refused
- * while the other's commit is in flight, can still lose the object — a
- * check-then-delete outside the transaction (tracked in TODO.md).
+ * Commit the metadata for an object this request has just written at `key`, or
+ * remove that object if the commit doesn't land. Answers with what the commit
+ * replaced (null: nothing), or with the refusal to send.
  */
-async function releaseIfUnreferenced(deps: BlobDeps, docPath: string, key: string, sha256: string) {
-  const current = await deps.getMeta(docPath).catch(() => undefined)
-  if (current === undefined || current?.sha256 === sha256) return // unknown or live: keep it
-  await deps.objects.delete(key).catch(() => undefined)
+async function commitOrRollback(
+  deps: BlobDeps,
+  key: string,
+  ...commit: Parameters<BlobDeps['commitMeta']>
+): Promise<{ replaced: BlobMeta | null } | { refusal: BlobResponse }> {
+  const [docPath, meta] = commit
+  const rollBack = () => deps.objects.delete(key).catch(() => undefined)
+  let outcome: CommitOutcome
+  try {
+    outcome = await deps.commitMeta(...commit)
+  } catch (e) {
+    // A commit that threw may still have landed: keep the object if the
+    // document names it, or if we can't tell.
+    const current = await deps.getMeta(docPath).catch(() => undefined)
+    if (current !== undefined && current?.object !== meta.object) await rollBack()
+    throw e
+  }
+  if (outcome.status === 'refused') {
+    await rollBack()
+    const { reason, message } = outcome.refusal
+    // Only a move removes anything, and its caller could read the source.
+    if (reason === 'missing') return { refusal: notFound }
+    return { refusal: { kind: 'error', status: commitStatus(reason), error: reason, message } }
+  }
+  const before = outcome.replaced?.find((r) => r.p === docPath)
+  return { replaced: before ? (before.data as unknown as BlobMeta) : null }
 }
 
 const commitStatus = (reason: string): number =>
-  reason === 'immutable' ? 409 : reason === 'schema' ? 400 : 403
+  reason === 'immutable' || reason === 'conflict' ? 409 : reason === 'schema' ? 400 : 403
 
 const notFound: BlobResponse = { kind: 'error', status: 404, error: 'not-found', message: 'not found' }
 
@@ -216,7 +259,7 @@ export async function handleBlob(req: BlobRequest, deps: BlobDeps): Promise<Blob
       if (!meta) return notFound
       const d = await decideRead(collections, area, meta, req.userRoles)
       if (d.status === 'refused') return refused(d, deps, req.userRoles)
-      const key = objectKey(area, path, meta.sha256)
+      const key = objectKey(area, path, meta)
       const ttl = d.status === 'public' ? PUBLIC_SIGN_TTL : d.ttlSeconds
       const isPublic = d.status === 'public'
       // The signed URL forces the METADATA's (validated, single) type: the
@@ -238,15 +281,17 @@ export async function handleBlob(req: BlobRequest, deps: BlobDeps): Promise<Blob
       if (body.byteLength > MAX_UPLOAD_BYTES) {
         return { kind: 'error', status: 413, error: 'too-large', message: `uploads are limited to ${MAX_UPLOAD_BYTES} bytes` }
       }
-      // Size and hash are MEASURED here, never taken from the client.
-      const sha256 = deps.sha256(body)
+      // Decided before the body is hashed, so a refused upload costs nothing.
       const d = decidePut(
         collections,
         area,
-        { path, contentType: req.contentType, bytes: body.byteLength, sha256 },
+        { path, contentType: req.contentType, bytes: body.byteLength, sha256: UNMEASURED },
         req.userRoles
       )
       if (d.status === 'refused') return refused(d, deps, req.userRoles)
+      // Size and hash are MEASURED here, never taken from the client.
+      const sha256 = deps.sha256(body)
+      const meta: BlobMeta = { ...d.meta, sha256, object: deps.uploadId() }
 
       const docPath = metaPath(area, path)
       const previous = await deps.getMeta(docPath)
@@ -261,53 +306,28 @@ export async function handleBlob(req: BlobRequest, deps: BlobDeps): Promise<Blob
         ? (await decideRead(collections, area, previous, req.userRoles)).status !== 'refused'
         : true
       const identical =
-        previous !== null && previous.sha256 === d.meta.sha256 && previous.contentType === d.meta.contentType
+        previous !== null && previous.sha256 === sha256 && previous.contentType === meta.contentType
 
       if (previous && config?.immutable && !(canRead && identical)) {
         return { kind: 'error', status: 409, error: 'immutable', message: 'this area is immutable: a stored file cannot be replaced' }
       }
       if (canRead && identical) {
-        return { kind: 'json', status: 200, body: { status: 'unchanged', path, bytes: d.meta.bytes, sha256 } }
+        return { kind: 'json', status: 200, body: { status: 'unchanged', path, bytes: meta.bytes, sha256 } }
       }
 
-      // Keys are content-addressed: if these bytes are already stored here,
-      // the object exists and is LIVE — never overwrite or roll it back (M1).
-      // A changed type is carried by the metadata; delivery sends the
-      // metadata's type, not the object's.
-      // Only for a READER: skipping the upload is faster, and to a non-reader
-      // that speed would say "your guess matched" (re-review 2). A non-reader
-      // re-writes identical bytes to the live key — harmless, they are the
-      // same bytes — and the rollback below keeps a key the metadata uses.
-      const reuse = canRead && previous?.sha256 === d.meta.sha256
-      const key = objectKey(area, path, d.meta.sha256)
-      if (!reuse) await deps.objects.put(key, body, d.meta.contentType)
-      let outcome: CommitOutcome
-      try {
-        outcome = await deps.commitMeta(docPath, d.meta, collections, req.userRoles)
-      } catch (e) {
-        if (!reuse) await releaseIfUnreferenced(deps, docPath, key, d.meta.sha256)
-        throw e
-      }
-      if (outcome.status === 'refused') {
-        if (!reuse) await releaseIfUnreferenced(deps, docPath, key, d.meta.sha256)
-        return { kind: 'error', status: commitStatus(outcome.refusal.reason), error: outcome.refusal.reason, message: outcome.refusal.message }
-      }
-      // Only now is the old object unreferenced (never when the bytes match:
-      // then the old key IS the new key).
-      if (previous && previous.sha256 !== d.meta.sha256) {
-        const removal = deps.objects.delete(objectKey(area, path, previous.sha256)).catch(() => undefined)
-        // A non-reader must not be able to TIME the difference between a hit
-        // (no delete) and a miss (a delete): don't wait for it. If it never
-        // completes, the old object is orphaned — cost, never corruption.
-        if (canRead) await removal
-      }
-      // To a non-reader, every successful write to an existing path is
-      // "replaced" — including a re-write of identical bytes, which really was
-      // committed again (above), so the answer is true, not a mask.
+      const key = objectKey(area, path, meta)
+      await deps.objects.put(key, body, meta.contentType)
+      const done = await commitOrRollback(deps, key, docPath, meta, collections, req.userRoles)
+      if ('refusal' in done) return done.refusal
+      // What the COMMIT replaced, not what was read above: another upload may
+      // have landed in between. A non-reader's upload does the same work
+      // whether its bytes match or not, so neither its answer nor its time
+      // says which.
+      if (done.replaced) await deps.objects.delete(objectKey(area, path, done.replaced)).catch(() => undefined)
       return {
         kind: 'json',
         status: 200,
-        body: { status: previous ? 'replaced' : 'stored', path, bytes: d.meta.bytes, sha256 },
+        body: { status: done.replaced ? 'replaced' : 'stored', path, bytes: meta.bytes, sha256 },
       }
     }
 
@@ -317,13 +337,11 @@ export async function handleBlob(req: BlobRequest, deps: BlobDeps): Promise<Blob
       if (config?.immutable) {
         return { kind: 'error', status: 409, error: 'immutable', message: 'this area is immutable: a stored file cannot be deleted' }
       }
-      const docPath = metaPath(area, path)
-      const meta = await deps.getMeta(docPath)
-      if (!meta) return deps.isTrusted(req.userRoles) ? { kind: 'error', status: 403, error: 'missing', message: 'no such file' } : notFound
       // Metadata FIRST: once it is gone the file is unreachable; a crash
       // between the two leaves an orphaned object, never a dangling document.
-      await deps.deleteMeta(docPath)
-      await deps.objects.delete(objectKey(area, path, meta.sha256)).catch(() => undefined)
+      const meta = await deps.deleteMeta(metaPath(area, path))
+      if (!meta) return deps.isTrusted(req.userRoles) ? { kind: 'error', status: 403, error: 'missing', message: 'no such file' } : notFound
+      await deps.objects.delete(objectKey(area, path, meta)).catch(() => undefined)
       return { kind: 'json', status: 200, body: { status: 'deleted', path } }
     }
 
@@ -366,25 +384,29 @@ async function move(req: BlobRequest, deps: BlobDeps): Promise<BlobResponse> {
     return { kind: 'error', status: 403, error: 'exists', message: 'the destination already exists' }
   }
 
-  const srcKey = objectKey(from.area, from.path as string, src.sha256)
-  const dstKey = objectKey(to.area, to.path as string, src.sha256)
-  const dstPath = metaPath(to.area, to.path as string)
-  await deps.objects.copy(srcKey, dstKey)
-  let outcome: CommitOutcome
+  const srcPath = metaPath(from.area, from.path as string)
+  const srcKey = objectKey(from.area, from.path as string, src)
+  // The version read above, and no other: replaced or gone, the move is refused.
+  const isSource = (now: Record<string, unknown> | null) => now?.sha256 === src.sha256 && now?.object === src.object
+  const meta: BlobMeta = { ...d.meta, object: deps.uploadId() }
+  const dstKey = objectKey(to.area, to.path as string, meta)
   try {
-    // POST: the destination must not exist AT COMMIT — the check above is a
-    // courtesy; this is what stops two concurrent moves to one path clobbering.
-    outcome = await deps.commitMeta(dstPath, d.meta, collections, req.userRoles, 'POST')
+    await deps.objects.copy(srcKey, dstKey)
   } catch (e) {
-    await releaseIfUnreferenced(deps, dstPath, dstKey, src.sha256)
-    throw e
+    // Another request took the source's object while we looked.
+    const now = await deps.getMeta(srcPath)
+    if (isSource(now)) throw e
+    if (!now) return notFound
+    return { kind: 'error', status: 409, error: 'conflict', message: 'the file changed while it was being moved; try again' }
   }
-  if (outcome.status === 'refused') {
-    await releaseIfUnreferenced(deps, dstPath, dstKey, src.sha256)
-    return { kind: 'error', status: commitStatus(outcome.refusal.reason), error: outcome.refusal.reason, message: outcome.refusal.message }
-  }
-  // The destination is committed; only now is the source removed.
-  await deps.deleteMeta(metaPath(from.area, from.path as string))
+  // One commit makes the destination and removes the source, so two moves of
+  // one file can't both land. POST: the destination must not exist AT COMMIT;
+  // the check above is a courtesy.
+  const done = await commitOrRollback(deps, dstKey, metaPath(to.area, to.path as string), meta, collections, req.userRoles, {
+    method: 'POST',
+    removing: { p: srcPath, is: isSource },
+  })
+  if ('refusal' in done) return done.refusal
   await deps.objects.delete(srcKey).catch(() => undefined)
   return { kind: 'json', status: 200, body: { status: 'moved', from: from.path, to: to.path } }
 }
@@ -422,19 +444,17 @@ async function importLegacy(req: BlobRequest, deps: BlobDeps): Promise<BlobRespo
   if (pathProblem) return { kind: 'error', status: 400, error: 'bad-request', message: pathProblem }
   const source = await deps.objects.head(from)
   if (!source) return { kind: 'error', status: 404, error: 'not-found', message: 'no such legacy file' }
-  // Then size and type, from the object's metadata (a placeholder hash).
-  const pre = decidePut(
+  // Then size and type, from the object's metadata.
+  const d = decidePut(
     collections,
     to.area,
-    { path: to.path, contentType: source.contentType, bytes: source.bytes, sha256: '0'.repeat(64) },
+    { path: to.path, contentType: source.contentType, bytes: source.bytes, sha256: UNMEASURED },
     req.userRoles
   )
-  if (pre.status === 'refused') return refused(pre, deps, req.userRoles)
-
-  const sha256 = await deps.objects.hash(from)
-  const d = decidePut(collections, to.area, { path: to.path, contentType: source.contentType, bytes: source.bytes, sha256 }, req.userRoles)
   if (d.status === 'refused') return refused(d, deps, req.userRoles)
 
+  const sha256 = await deps.objects.hash(from)
+  const meta: BlobMeta = { ...d.meta, sha256, object: deps.uploadId() }
   const path = to.path as string
   const dstPath = metaPath(to.area, path)
   const existing = await deps.getMeta(dstPath)
@@ -444,19 +464,10 @@ async function importLegacy(req: BlobRequest, deps: BlobDeps): Promise<BlobRespo
       : { kind: 'error', status: 403, error: 'exists', message: 'the destination already exists with different content' }
   }
 
-  const dstKey = objectKey(to.area, path, sha256)
+  const dstKey = objectKey(to.area, path, meta)
   await deps.objects.copy(from, dstKey)
-  let outcome: CommitOutcome
-  try {
-    outcome = await deps.commitMeta(dstPath, d.meta, collections, req.userRoles, 'POST')
-  } catch (e) {
-    await releaseIfUnreferenced(deps, dstPath, dstKey, sha256)
-    throw e
-  }
-  if (outcome.status === 'refused') {
-    await releaseIfUnreferenced(deps, dstPath, dstKey, sha256)
-    return { kind: 'error', status: commitStatus(outcome.refusal.reason), error: outcome.refusal.reason, message: outcome.refusal.message }
-  }
+  const done = await commitOrRollback(deps, dstKey, dstPath, meta, collections, req.userRoles, { method: 'POST' })
+  if ('refusal' in done) return done.refusal
   return { kind: 'json', status: 200, body: { status: 'imported', from, path, bytes: source.bytes, sha256 } }
 }
 
