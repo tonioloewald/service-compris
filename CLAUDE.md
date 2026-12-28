@@ -16,9 +16,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This is **service-compris**: that is its name on npm, on GitHub and on the board. Until 2026-12-28 the
-repo and board were called tosijs-platform, and older notes say so; the checkout's folder is still
-`loewald-dot-com`. **loewald.com** is one site that runs it.
+This is **service-compris**, on npm, on GitHub, on the board and as a folder. Until 2026-12-28 the repo
+and board were called tosijs-platform and the folder `loewald-dot-com`, and older notes use those names.
+**loewald.com** is one site that runs it.
 
 It is a full-stack web application platform built on Firebase and tosijs. It provides a CMS-like system with blog, pages, and custom content types, using Cloud Functions for secure REST API access with role-based access control.
 
