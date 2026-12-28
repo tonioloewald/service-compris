@@ -22,6 +22,10 @@
  *      answered by us, not Google's 401/403), the bucket root cannot be listed,
  *      and the site serves.
  *
+ * It makes the host match the checkout, so an index or function the host has
+ * and the checkout doesn't is deleted. Those are listed first, by `--dry-run`
+ * too, and nothing is deployed unless you add `--delete-extras`.
+ *
  * `firebase deploy --only …` stays available for experts; this is the path
  * that cannot forget a piece.
  *
@@ -74,6 +78,7 @@ const platformOnly = has('platform') || settings.shared || settings.site === 'no
 {
   const productionId = lib.productionProjectId()
   const marker = projectId === productionId ? null : await lib.readHostMarker(projectId, settings.database)
+  const listing = await lib.listFunctions(projectId, settings.region)
   const refusals = lib.preDeployRefusals({
     projectId,
     productionId,
@@ -81,13 +86,29 @@ const platformOnly = has('platform') || settings.shared || settings.site === 'no
     alias,
     iOwnThisHost: has('i-own-this-host'),
     database: settings.database,
-    listing: await lib.listFunctions(projectId, settings.region),
+    listing,
     ids: platformOnly ? lib.PLATFORM_FUNCTIONS : [...lib.PLATFORM_FUNCTIONS, ...lib.SITE_FUNCTIONS],
     codebase: settings.codebase,
     region: settings.region,
   })
   if (refusals.length) {
     console.error(`\nRefusing to deploy to ${projectId} (${alias}).\n  ${refusals.join('\n  ')}\n`)
+    process.exit(1)
+  }
+
+  // Both deploys below pass --force, which deletes what the host has and this
+  // checkout doesn't. Say what that is, and only do it when asked to.
+  const extras = await lib.deployDeletions(projectId, settings.database, {
+    listing,
+    ids: platformOnly ? null : [...lib.PLATFORM_FUNCTIONS, ...lib.SITE_FUNCTIONS],
+    codebase: settings.codebase,
+  })
+  if (extras.length) console.log(`   this deploy DELETES from ${projectId}:\n     ${extras.join('\n     ')}`)
+  if (extras.length && !dryRun && !has('delete-extras')) {
+    console.error(
+      `\nRefusing to deploy to ${projectId}: it has what this checkout doesn't, listed above.\n` +
+        '  Add an index to firestore.indexes.json to keep it, or delete them all: --delete-extras\n'
+    )
     process.exit(1)
   }
 }

@@ -9,10 +9,12 @@
  *   bun scripts/render-store.js --alias sandbox dependents <dep> # which keys a dep would invalidate
  *   bun scripts/render-store.js --alias sandbox purge <key>|--all [--version r1] [--yes]
  *
- * `purge` deletes (the next read recomputes). `--version` targets an older
- * namespace's collection, e.g. to drop r1 after the bump to r2.
+ * `purge` deletes (the next read recomputes). It works on the version the code
+ * serves; `--version` targets an older one's collection, e.g. to drop r4 after
+ * the bump to r5.
  */
 import * as lib from './sandbox-lib.js'
+import { RENDER_VERSION } from '../functions/src/render/rules.ts'
 
 const { has, val, args } = lib.parseArgs(process.argv)
 const alias = val('alias') ?? 'default'
@@ -20,7 +22,7 @@ const projectId = lib.readRc().projects?.[alias]
 // The one host rule (0.6.0 re-review MB).
 if (projectId) await lib.assertHost(projectId, { alias })
 if (!projectId) throw new Error(`no project for alias ${alias}`)
-const version = val('version') ?? 'r3'
+const version = val('version') ?? RENDER_VERSION
 // 'legacy': the unversioned collection the first prototype used (2026-10-03).
 const collection = version === 'legacy' ? 'system:render' : `system:render-${version}`
 const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${lib.hostDatabaseOf(projectId, { alias })}/documents`

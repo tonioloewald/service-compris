@@ -481,6 +481,21 @@ describe('import: a legacy file into a storage area, on the server (board #2486)
     expect(must(metas.get('blog:public/Character-Sheet.png'))).toMatchObject({ contentType: 'image/png', bytes: 6, sha256: sha, _by: { uid: 'u1' } })
   })
 
+  test("a source swapped after the checks is not what gets stored (0.4.0 review T1)", async () => {
+    const swaps = { bigger: { bytes: bytes('x'.repeat(5000)) }, 'same size': { bytes: bytes('PIXELS') }, 'another type': { contentType: 'image/gif' } }
+    for (const [what, swap] of Object.entries(swaps)) {
+      const { deps, objects, metas } = withLegacy('users/u1/a.png', 'pixels')
+      const { copy } = deps.objects
+      deps.objects.copy = async (from, to) => {
+        objects.set(from, { ...must(objects.get(from)), ...swap }) // its owner, just before the copy
+        await copy(from, to)
+      }
+      const r = await handleBlob(importReq('users/u1/a.png', { area: 'blog:public', path: 'a.png' }), deps)
+      expect([what, r]).toMatchObject([what, { status: 409, error: 'conflict' }])
+      expect([what, metas.size, [...objects.keys()]]).toEqual([what, 0, ['users/u1/a.png']])
+    }
+  })
+
   test('re-running is safe: the same bytes are `unchanged`; different bytes never clobber', async () => {
     const { deps, objects } = withLegacy('blog/a.png', 'one')
     const to = { area: 'blog:public', path: 'a.png' }

@@ -78,7 +78,7 @@ if (!token) {
   console.log(`Open this, check the code matches, sign in as the host's configurator, and approve:\n  ${proposed.url}\n`)
   if (!has('no-open')) {
     try {
-      execSync(`open "${proposed.url}"`)
+      lib.openInBrowser(proposed.url)
     } catch {
       // no browser to open: the link above is enough
     }

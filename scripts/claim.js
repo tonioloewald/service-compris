@@ -77,7 +77,7 @@ console.log(`Sign in as that account and click Claim:\n  ${page}`)
 if (lib.signInDomainNote(personBase)) console.log(lib.signInDomainNote(personBase))
 if (!has('no-open')) {
   try {
-    execSync(`open "${page}"`)
+    lib.openInBrowser(page)
   } catch {
     // not macOS, or no browser: the link above is enough
   }

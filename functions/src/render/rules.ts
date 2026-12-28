@@ -7,6 +7,17 @@ import { PAGE_COLLECTION } from '../../shared/page'
  * enforces it for every compute.
  */
 
+/**
+ * Bump when a renderer or the page template changes: everything recomputes
+ * lazily. Each version has its OWN collection, so an old one is never scanned
+ * by invalidation and can be dropped whole.
+ *
+ * r5: posts and pages moved to `blog:post` and `blog:page` (D28). An r4
+ * artifact's dependencies name the old collections, which nothing writes now,
+ * so it would never be invalidated again.
+ */
+export const RENDER_VERSION = 'r5'
+
 /** Collections whose writes invalidate (render/hooks.ts). A value read from any other cannot be kept. */
 export const INVALIDATING_COLLECTIONS = [POST_COLLECTION, PAGE_COLLECTION, 'config']
 

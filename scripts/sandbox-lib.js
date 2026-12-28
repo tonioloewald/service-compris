@@ -16,7 +16,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { execSync } from 'child_process'
+import { execFileSync, execSync } from 'child_process'
 import { randomBytes } from 'crypto'
 import { fileURLToPath } from 'url'
 import { functionsBase, isRegion, regionFrom } from '../functions/shared/region.ts'
@@ -525,6 +525,18 @@ export async function forgetTestUsers(projectId, { alias }, ...printed) {
   return forgetSignIns(projectId, { alias }, users.map((u) => u.uid))
 }
 
+/**
+ * Open a page in the person's browser. The address often comes from a host's
+ * answer, so it is parsed, must be a web page's, and never reaches a shell
+ * (0.4.0 review T14). Throws when it can't: the callers have printed it.
+ */
+export function openInBrowser(address, { open = (url) => execFileSync('open', [url]) } = {}) {
+  const url = new URL(address)
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error(`not a web address to open: ${url.protocol}`)
+  open(url.href)
+}
+
 export const token = () =>
   execSync('gcloud auth print-access-token', {
     encoding: 'utf-8',
@@ -926,7 +938,7 @@ export async function agentToken(base, { label, caveats, open = true, timeoutMs 
   console.log(`\nApprove this agent ("${label}") in your browser:\n  ${url}\n`)
   if (open) {
     try {
-      execSync(`open "${url}"`)
+      openInBrowser(url)
     } catch {
       // no browser to open: the link above is enough
     }
@@ -1206,6 +1218,45 @@ export function functionTakeovers(existing, ids, codebase) {
   return existing
     .filter((f) => ours.has(f.id.toLowerCase()) && f.codebase !== codebase)
     .map((f) => `${f.id} (owned by codebase ${f.codebase})`)
+}
+
+/**
+ * What `firebase deploy --force` would DELETE: indexes, index exemptions and
+ * functions the host has and this checkout doesn't. The CLI asks a person and
+ * we answer it with --force, so a deploy says them first and stops
+ * (0.4.0 review T4). `ids`: the functions being deployed, or null when they are
+ * named one by one, which deletes no others.
+ */
+export async function deployDeletions(projectId, database, { listing, ids, codebase, declared, apiFn = api }) {
+  const file = declared ?? JSON.parse(fs.readFileSync(path.join(projectRoot, 'firestore.indexes.json'), 'utf-8'))
+  const groups = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${database}/collectionGroups/-`
+  const all = async (what, query = '') => {
+    const found = []
+    let pageToken = ''
+    do {
+      const q = [query, pageToken && `pageToken=${pageToken}`].filter(Boolean).join('&')
+      const res = await apiFn('GET', `${groups}/${what}${q ? `?${q}` : ''}`)
+      if (!res.ok) throw new Error(`cannot read the ${what} of ${projectId}: ${res.status}`)
+      found.push(...(res.json?.[what] ?? []))
+      pageToken = res.json?.nextPageToken ?? ''
+    } while (pageToken)
+    return found
+  }
+  const groupOf = (name) => decodeURIComponent(name.split('/collectionGroups/')[1].split('/')[0])
+  const wanted = new Set(file.indexes.map((i) => indexKey(i.collectionGroup, i.fields)))
+  const exempt = new Set((file.fieldOverrides ?? []).map((f) => `${f.collectionGroup}.${f.fieldPath}`))
+  const indexes = (await all('indexes')).map((i) => indexKey(groupOf(i.name), i.fields)).filter((k) => !wanted.has(k))
+  const fields = (await all('fields', `filter=${encodeURIComponent('indexConfig.usesAncestorConfig:false OR ttlConfig:*')}`))
+    .map((f) => [groupOf(f.name), decodeURIComponent(f.name.split('/fields/')[1])])
+    .filter(([group]) => group !== '__default__')
+    .map(([group, field]) => `${group}.${field}`)
+    .filter((k) => !exempt.has(k))
+  const deployed = ids && new Set(ids)
+  return [
+    ...indexes.map((k) => `index ${k}`),
+    ...fields.map((k) => `index settings of ${k}`),
+    ...(deployed ? listing.filter((f) => f.codebase === codebase && !deployed.has(f.id)).map((f) => `function ${f.id}`) : []),
+  ]
 }
 
 /**

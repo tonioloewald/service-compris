@@ -87,6 +87,7 @@ export {
   type AccessFilterFunc,
   type AccessLogger,
   type CollectionConfig,
+  type WriteChange,
   type CollectionMap,
   type FieldAccessMap,
   type REST_METHOD,

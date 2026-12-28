@@ -63,6 +63,7 @@ import { validate } from 'tosijs-schema'
 import { PostSchema } from '../functions/shared/post.ts'
 import { PageSchema } from '../functions/shared/page.ts'
 import { ModuleSchema } from '../functions/shared/module.ts'
+import { STAMPED_FIELDS } from '../functions/src/collections/write-pipeline.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(__dirname, '..')
@@ -154,11 +155,9 @@ export function applyPlan(data, plan) {
  * The first post written after provenance shipped carries `_by`, and a
  * validator that still included the stamps called it "Unexpected _by".
  */
-const STAMPED = ['_created', '_modified', '_seq', '_by']
-
 export function validateAgainst(collection, stored) {
   const body = { ...stored }
-  for (const f of STAMPED) delete body[f]
+  for (const f of STAMPED_FIELDS) delete body[f]
   const errors = []
   validate(body, SCHEMAS[collection], {
     onError: (p, m) => errors.push(`${p}: ${m}`),

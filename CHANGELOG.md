@@ -81,6 +81,20 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - A call straight to the `prefetch` function was a 500; it is a page now.
   - `bun run deploy` checks that Hosting drops a visitor's own `X-Forwarded`
     headers, since a page is cached for everyone on Hosting's word.
+- **Stored pages hold up when something fails** (`RENDER_ON_STORE`, #3108).
+  - Refreshing pages after a write is tried again before giving up. A failure
+    was only logged, and a post taken down could be served for a day.
+  - A batch of posts refreshes the pages once, not once for each post.
+  - One missing document a page also wants no longer takes the page down.
+  - The sitemap is built from the posts when the stored one can't be had, and
+    never has addresses without a host.
+- **`bun run deploy` says what it would delete** and stops: indexes, index
+  settings and functions the host has and your checkout doesn't (#3108). Add
+  `--delete-extras` to go ahead. It used to delete them without a word.
+- **A file changed while it is being imported** is refused with a 409, not
+  stored unchecked (#3108).
+- `scripts/render-store.js` works on the version of the stored pages the code
+  serves. It had stayed on `r3`, so a purge cleared pages nobody read (#3108).
 - **Tables in blog posts** have room around their cells, shaded alternate rows
   and a coloured header, in light and dark. A wide one scrolls by itself.
 - **The GitHub repo is `tonioloewald/service-compris`** (#2926); it was

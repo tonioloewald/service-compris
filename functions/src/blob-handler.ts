@@ -205,6 +205,13 @@ async function commitOrRollback(
   return { replaced: before ? (before.data as unknown as BlobMeta) : null }
 }
 
+/** Is the object at `key` the one that was checked? Its size and type first: they are cheap. */
+async function isCopyOf(deps: BlobDeps, key: string, checked: { bytes: number; contentType: string; sha256: string }): Promise<boolean> {
+  const copy = await deps.objects.head(key)
+  if (copy?.bytes !== checked.bytes || copy.contentType !== checked.contentType) return false
+  return (await deps.objects.hash(key)) === checked.sha256
+}
+
 const commitStatus = (reason: string): number =>
   reason === 'immutable' || reason === 'conflict' ? 409 : reason === 'schema' ? 400 : 403
 
@@ -466,6 +473,13 @@ async function importLegacy(req: BlobRequest, deps: BlobDeps): Promise<BlobRespo
 
   const dstKey = objectKey(to.area, path, meta)
   await deps.objects.copy(from, dstKey)
+  // Some legacy folders are written by their owners, who could put another file
+  // there after the checks above. Nobody but us writes the copy, so the copy is
+  // what has to match (0.4.0 review T1).
+  if (!(await isCopyOf(deps, dstKey, { ...source, sha256 }))) {
+    await deps.objects.delete(dstKey).catch(() => undefined)
+    return { kind: 'error', status: 409, error: 'conflict', message: 'the file changed while it was being imported; try again' }
+  }
   const done = await commitOrRollback(deps, dstKey, dstPath, meta, collections, req.userRoles, { method: 'POST' })
   if ('refusal' in done) return done.refusal
   return { kind: 'json', status: 200, body: { status: 'imported', from, path, bytes: source.bytes, sha256 } }

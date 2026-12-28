@@ -61,7 +61,12 @@ export function pagePathFor(url: string, appConfig: AppConfig | undefined): stri
  */
 /** A captured URL part that may become part of a key: a plain slug, bounded. */
 const SLUG = /^[\w-]{1,200}$/
-/** Patterns run on every request: matching only bounded input caps a bad (ReDoS) pattern. */
+/**
+ * Patterns run on every request, over at most this much of a URL. That keeps an
+ * ordinary slow pattern cheap; it does NOT save a page from one that backtracks
+ * (`(a+)+$` takes seconds over 30 characters). A page's patterns are written by
+ * whoever may write pages, who can break the page anyway (0.4.0 review T17).
+ */
 const MAX_URL = 1000
 
 export function hydratedPaths(url: string, patterns: PrefetchPattern[] | undefined): string[] {

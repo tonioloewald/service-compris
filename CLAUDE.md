@@ -158,7 +158,7 @@ All Firestore access goes through Cloud Functions, not the client SDK:
 - **`/doc`** - CRUD for single documents (GET, POST, PUT, PATCH, DELETE)
 - **`/docs`** - Collection queries with filtering
 - **`/esm`** - Dynamic ES module serving from Firestore
-- **`/prefetch`** (+ `/prefetchData`) - Server-side rendering for SEO. With `RENDER_ON_STORE=true` (production) pages come from stored render artifacts (D23, `functions/src/render/`). A published post's page also carries the post itself as plain HTML (`<article data-ssr>`, written from an allowlist by `render/markdown.ts`) for readers without JavaScript; the client removes it when it mounts. Bump `RENDER_VERSION` in `render/store.ts` when the artifact shape changes
+- **`/prefetch`** (+ `/prefetchData`) - Server-side rendering for SEO. With `RENDER_ON_STORE=true` (production) pages come from stored render artifacts (D23, `functions/src/render/`). A published post's page also carries the post itself as plain HTML (`<article data-ssr>`, written from an allowlist by `render/markdown.ts`) for readers without JavaScript; the client removes it when it mounts. Bump `RENDER_VERSION` in `render/rules.ts` when the artifact shape changes
 - **`/gen`** - LLM text generation (Gemini); uses `defineSecret` for API keys; 300s timeout
 - **`/blob`** - Files in **storage areas** (manifest collections with `blob` limits; D21). PUT/GET/DELETE `/blob/<area>/<path>`, POST move. Decisions in `collections/blob.ts`, request handling in `blob-handler.ts`, wiring in `blob-endpoint.ts`
 - **`/stored`** - LEGACY file reader: Admin SDK, so `storage.rules` never applies to it; serves only the allowlisted legacy folders (`legacy-storage.ts`, mirrored in `storage.rules`, agreement tested)

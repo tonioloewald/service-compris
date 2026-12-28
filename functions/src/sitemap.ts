@@ -6,7 +6,8 @@ import { getDoc } from './doc'
 import { dataStore } from './datastore'
 import { isPublished, POST_COLLECTION } from '../shared/post'
 import { optionsResponse } from './utilities'
-import { serveSitemap } from './render/store'
+import { serveSitemap, siteHost } from './render/store'
+import type { AppConfig } from './render/site'
 
 const compressResponse = compression()
 
@@ -18,15 +19,21 @@ export const handleSitemap: Handler = async (req, res) => {
   }
 
   // Render on store (D23): the stored sitemap, re-rendered only when a post's
-  // published state, path or date changes.
+  // published state, path or date changes. If it can't be had, the one below
+  // is built from the posts, as on a host that stores nothing (0.4.0 review T8).
   if (process.env.RENDER_ON_STORE === 'true') {
-    const xml = await serveSitemap()
-    compressResponse(req, res, () => {
-      res.header('Content-Type', 'application/xml')
-      res.header('Cache-Control', 'public, max-age=300, s-maxage=3600')
-      res.status(200).send(xml)
+    const xml = await serveSitemap().catch((e) => {
+      log.error('the stored sitemap failed; building one:', e)
+      return null
     })
-    return
+    if (xml) {
+      compressResponse(req, res, () => {
+        res.header('Content-Type', 'application/xml')
+        res.header('Cache-Control', 'public, max-age=300, s-maxage=3600')
+        res.status(200).send(xml)
+      })
+      return
+    }
   }
 
   // Load app config to get host.
@@ -35,9 +42,9 @@ export const handleSitemap: Handler = async (req, res) => {
   // `host` field the undefined value won over the fallback — and every URL in the
   // sitemap came out as `https://undefined/...`. All 850 of them, silently, for as
   // long as this has been deployed. Fall back on the VALUE, not on the lookup.
-  const appConfigResult = await getDoc(req, res, 'config/app')
-  const host =
-    (appConfigResult.ok ? appConfigResult.data.host : undefined) || req.hostname
+  // Read fresh: a cached answer can predate the host being set.
+  const appConfigResult = await getDoc(req, res, 'config/app', { noCache: true })
+  const host = siteHost(appConfigResult.ok ? (appConfigResult.data as AppConfig) : undefined) || req.hostname
 
   const staticUrls = [`https://${host}/`, `https://${host}/blog/`]
 

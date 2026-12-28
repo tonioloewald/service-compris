@@ -262,16 +262,17 @@ export async function commitWrites(
   // Post-commit side effects, exactly as /doc runs them (0.2.0 review): a
   // `post` committed through a batch otherwise left the blog cache stale. After
   // the commit, never inside the transaction (which may retry); failures are
-  // reported, never surfaced, because the writes have already landed.
-  for (const { w, data, before } of results.committed) {
-    const config = collections[collectionPath(w.p)]
-    if (!config?.afterWrite) continue
-    try {
-      await config.afterWrite(data, userRoles, { path: w.p, before, after: data })
-    } catch (e) {
-      deps.warn?.(`afterWrite failed for ${w.p}:`, e)
-    }
-  }
+  // reported, never surfaced, because the writes have already landed. All at
+  // once: a commit names a document only once, so no two are about the same one.
+  await Promise.all(
+    results.committed.map(async ({ w, data, before }) => {
+      try {
+        await collections[collectionPath(w.p)]?.afterWrite?.(data, userRoles, { path: w.p, before, after: data })
+      } catch (e) {
+        deps.warn?.(`afterWrite failed for ${w.p}:`, e)
+      }
+    })
+  )
   const { removed } = results
   if (removed) {
     // As /doc runs it for a DELETE.

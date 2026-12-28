@@ -19,8 +19,8 @@ import { describe, test, expect } from 'bun:test'
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - plain JS module, no declarations
-import { resolveSandbox, publicCount, assertRecentBackup, forgetSignIns, productionProjectId, testUserIn } from './sandbox-lib.js'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs'
+import { resolveSandbox, publicCount, assertRecentBackup, deployDeletions, forgetSignIns, openInBrowser, productionProjectId, testUserIn } from './sandbox-lib.js'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -395,5 +395,66 @@ describe('forgetting test users (#2487)', () => {
     for (const id of ['liquid-force-425209-g2', productionProjectId()].filter(Boolean)) {
       await expect(forgetSignIns(id as string, { alias: 'default' }, ['u1'])).rejects.toThrow('production')
     }
+  })
+})
+
+describe('deployDeletions: what a forced deploy would delete (0.4.0 review T4)', () => {
+  const named = (group: string, rest: string) => `projects/p/databases/(default)/collectionGroups/${group}/${rest}`
+  const persons = { collectionGroup: 'role', fields: [{ fieldPath: 'persons', arrayConfig: 'CONTAINS' }] }
+  const declared = { indexes: [persons], fieldOverrides: [{ collectionGroup: 'system:outbox', fieldPath: 'expireAt' }] }
+  const host = (extra: { indexes?: unknown[]; fields?: unknown[] } = {}) => async (_: string, url: string) => {
+    const json = url.includes('/indexes')
+      ? { indexes: [{ name: named('role', 'indexes/a'), fields: [...persons.fields, { fieldPath: '__name__', order: 'ASCENDING' }] }, ...(extra.indexes ?? [])] }
+      : { fields: [{ name: named('__default__', 'fields/*') }, { name: named('system:outbox', 'fields/expireAt') }, ...(extra.fields ?? [])] }
+    return { ok: true, status: 200, json }
+  }
+  const functions = [{ id: 'doc', codebase: 'default' }]
+  const ask = (apiFn: unknown, listing = functions, ids: string[] | null = ['doc']) =>
+    deployDeletions('p', '(default)', { listing, ids, codebase: 'default', declared, apiFn })
+
+  test('a host that matches the checkout loses nothing', async () => {
+    expect(await ask(host())).toEqual([])
+  })
+
+  test("what only the host has is named: an index, a field's settings, a function", async () => {
+    const more = host({
+      indexes: [{ name: named('order', 'indexes/b'), fields: [{ fieldPath: 'when', order: 'DESCENDING' }] }],
+      fields: [{ name: named('order', 'fields/note') }],
+    })
+    expect(await ask(more, [...functions, { id: 'theirs', codebase: 'default' }])).toEqual([
+      'index order: when DESCENDING',
+      'index settings of order.note',
+      'function theirs',
+    ])
+  })
+
+  test("another codebase's functions, and any when ours are deployed by name, are left alone", async () => {
+    expect(await ask(host(), [...functions, { id: 'app', codebase: 'app' }])).toEqual([])
+    expect(await ask(host(), [...functions, { id: 'app', codebase: 'default' }], null)).toEqual([])
+  })
+
+  test('a list that cannot be read stops the deploy, and deploy.js asks before its first deploy', async () => {
+    await expect(ask(async () => ({ ok: false, status: 403 }))).rejects.toThrow('403')
+    const src = readFileSync(new URL('./deploy.js', import.meta.url), 'utf8')
+    expect(src.indexOf("!has('delete-extras')")).toBeGreaterThan(0)
+    expect(src.indexOf("!has('delete-extras')")).toBeLessThan(src.indexOf('--force${config}'))
+  })
+})
+
+describe("openInBrowser: a host's answer never reaches a shell (0.4.0 review T14)", () => {
+  test('a web address is opened as one argument; anything else is refused', () => {
+    const opened: string[] = []
+    const open = (url: string) => void opened.push(url)
+    openInBrowser('https://example.org/authorize?request=1"$(touch x)"', { open })
+    openInBrowser('http://localhost:5001/claim', { open })
+    expect(opened).toEqual(['https://example.org/authorize?request=1%22$(touch%20x)%22', 'http://localhost:5001/claim'])
+    for (const bad of ['file:///etc/passwd', 'http://example.org/', 'x-app://run', '-a Calculator']) expect(() => openInBrowser(bad, { open })).toThrow()
+    expect(opened).toHaveLength(2)
+  })
+
+  test('no script opens an address through a shell', () => {
+    const dir = new URL('.', import.meta.url).pathname
+    const shell = readdirSync(dir).filter((f) => /\.(js|ts)$/.test(f) && !f.endsWith('.test.ts') && /execSync\([`'"]open /.test(readFileSync(`${dir}/${f}`, 'utf8')))
+    expect(shell).toEqual([])
   })
 })

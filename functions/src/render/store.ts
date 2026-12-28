@@ -27,7 +27,7 @@ import { isPublished, POST_COLLECTION } from '../../shared/post'
 import { PAGE_COLLECTION } from '../../shared/page'
 import { collectionsFor } from '../install/installed'
 import { ComputedStore, Deps, depsOfWrite } from './computed'
-import { INVALIDATING_COLLECTIONS, isInvalidatedDep } from './rules'
+import { INVALIDATING_COLLECTIONS, isInvalidatedDep, RENDER_VERSION } from './rules'
 export { INVALIDATING_COLLECTIONS }
 import {
   blogIndexFragment,
@@ -45,22 +45,14 @@ import {
   type AppConfig,
   type BlogIndexFragment,
   type NavFragment,
+  type PrefetchPattern,
   type RouteArtifact,
   type RouteTable,
   type SiteSettings,
   withTitlePrefix,
 } from './site'
 
-/**
- * Bump when a renderer or the page template changes: everything recomputes
- * lazily. Each version has its OWN collection, so an old one is never scanned
- * by invalidation and can be dropped whole.
- *
- * r5: posts and pages moved to `blog:post` and `blog:page` (D28). An r4
- * artifact's dependencies name the old collections, which nothing writes now,
- * so it would never be invalidated again.
- */
-export const RENDER_VERSION = 'r5'
+export { RENDER_VERSION }
 const RENDER_COLLECTION = `system:render-${RENDER_VERSION}`
 /** Shared by all versions: which deps were invalidated, and when (see computed.ts, Races). */
 const LOG_COLLECTION = 'system:render-log'
@@ -189,7 +181,13 @@ const route = (key: string) =>
     const page = await readPublic(`${PAGE_COLLECTION}/path=${pagePath}`, deps)
     const hydrated: Record<string, Record<string, any> | undefined> = {}
     for (const p of paths) hydrated[p] = await readPublic(p, deps)
-    if (!page || paths.some((p) => hydrated[p] === undefined)) return { value: null, storable: false }
+    // A pattern that captures part of the URL names what the URL asks for, so
+    // without that document there is no such page. One with nothing captured is
+    // only something the page also wants: the page is served without it, as it
+    // is when rendered per request, or one unreadable document would take every
+    // page down with it (0.4.0 review T9).
+    const extras = new Set((page?.prefetch as PrefetchPattern[] | undefined)?.map((x) => x.path).filter((p) => !/\[\d+\]/.test(p)))
+    if (!page || paths.some((p) => hydrated[p] === undefined && !extras.has(p))) return { value: null, storable: false }
     const isDraft = Object.entries(hydrated).some(([p, d]) => p.startsWith(`${POST_COLLECTION}/`) && d && !isPublished(d))
     // (Whether the rest may be kept — only reads that writes invalidate — is
     // enforced by the store itself: isInvalidatedDep.)
@@ -204,8 +202,10 @@ const route = (key: string) =>
 
 /** sitemap.xml from the PUBLIC list of posts; the host is read inside the compute (it is a dep). */
 const sitemap = () =>
-  renderStore.get<string>('sitemap', async (deps) => {
+  renderStore.get<string | null>('sitemap', async (deps) => {
     const appConfig = (await readPublic('config/app', deps)) as AppConfig | undefined
+    // `https:///blog/…` would be cached for an hour (0.4.0 review T8).
+    if (!siteHost(appConfig)) return { value: null, storable: false }
     // Newest first: if a scan cap ever truncates, it drops the OLDEST posts
     // (sitemapXml sorts by date itself).
     const posts = await listPublic(POST_COLLECTION, deps, 5000, 'date(desc)')
@@ -268,16 +268,51 @@ export function siteHost(appConfig: AppConfig | undefined): string {
   return ((appConfig as { host?: string } | undefined)?.host || process.env.SITE_HOST || '').replace(/\/+$/, '')
 }
 
-export async function serveSitemap(): Promise<string> {
+/** The stored sitemap, or null when no host is configured to put in its addresses. */
+export async function serveSitemap(): Promise<string | null> {
   return sitemap()
 }
 
 // ── invalidation ─────────────────────────────────────────────────────────
 
+/** Try again a few times: about a second and a half in all, and only when the store failed. */
+async function insist<T>(fn: () => Promise<T>): Promise<T> {
+  for (const waitMs of [100, 400, 1000]) {
+    try {
+      return await fn()
+    } catch {
+      await new Promise((r) => setTimeout(r, waitMs))
+    }
+  }
+  return fn()
+}
+
+/**
+ * Invalidations asked for at the same moment go as one. A commit of a hundred
+ * posts asks a hundred times, mostly for the same lists, and each used to be
+ * its own round trips, one after another, while the writer waited (0.4.0 review T2).
+ */
+let gathering: { deps: Set<string>; done: Promise<unknown> } | null = null
+function invalidateTogether(deps: string[]): Promise<unknown> {
+  if (!gathering) {
+    const batch = { deps: new Set<string>(), done: Promise.resolve() as Promise<unknown> }
+    batch.done = new Promise((r) => setTimeout(r, 0)).then(() => {
+      gathering = null // what is asked from here on may be of a later write: the next batch's
+      return insist(() => renderStore.invalidateDependents([...batch.deps]))
+    })
+    gathering = batch
+  }
+  for (const dep of deps) gathering.deps.add(dep)
+  return gathering.done
+}
+
 /**
  * After a committed write: invalidate everything computed from what it changed
  * (the document, its unique-field lookups before and after, its collection's
  * lists), cascading to everything computed from those. No rendering here.
+ *
+ * Tried again before giving up: until it lands, a post that was just
+ * unpublished is still served to everyone (0.4.0 review T10).
  */
 export const invalidateAfterWrite = (collection: string) =>
   async (_data: unknown, _roles: unknown, change?: WriteChange): Promise<void> => {
@@ -285,12 +320,16 @@ export const invalidateAfterWrite = (collection: string) =>
     try {
       // The LIVE config (the registry's, if that is where it comes from), not
       // the compiled one frozen at import: unique fields can change.
-      const live = (await collectionsFor(collection))[collection]
+      const live = (await insist(() => collectionsFor(collection)))[collection]
       const lookupFields = (live?.unique as string[] | undefined) ?? []
       const id = change.path.split('/').pop() ?? ''
-      await renderStore.invalidateDependents(depsOfWrite(collection, id, change.before, change.after, lookupFields))
+      await invalidateTogether(depsOfWrite(collection, id, change.before, change.after, lookupFields))
     } catch (e) {
       // Loud: a missed invalidation leaves a value stale until the backstop max age.
-      log.error(`render: invalidation after a ${collection} write failed; values may be stale for up to ${BACKSTOP_MAX_AGE_SECONDS}s`, e)
+      log.error(
+        `render: invalidation after a ${collection} write failed; pages may be stale for up to ${BACKSTOP_MAX_AGE_SECONDS}s. ` +
+          'Purge them: bun scripts/render-store.js --alias <alias> purge --all --yes',
+        e
+      )
     }
   }
