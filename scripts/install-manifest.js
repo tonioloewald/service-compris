@@ -13,7 +13,7 @@
  * browser, and nothing is pasted anywhere.
  *
  * On a sandbox it mints a throwaway configurator (sandbox-token.js) and
- * removes its role document afterwards. On PRODUCTION it never mints anything:
+ * removes it, role and all, afterwards. On PRODUCTION it never mints anything:
  * it needs a real configurator's ID token in CONFIGURATOR_TOKEN — e.g. from a
  * signed-in browser, `await fb.auth.currentUser.getIdToken()` — and the
  * `--production` flag, so a production install is always a deliberate act.
