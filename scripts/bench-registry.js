@@ -60,7 +60,6 @@ const out = execSync(
   { encoding: 'utf-8', cwd: new URL('..', import.meta.url).pathname }
 )
 const tok = out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
-const roleDoc = (out.match(/SANDBOX_ROLE_DOC=(\S+)/) ?? [])[1]
 const H = { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }
 
 // A real published post, as the source of a realistic document.
@@ -102,7 +101,7 @@ const M = {
 const cleanup = async () => {
   await fetch(`${BASE}/install?name=benchreg`, { method: 'DELETE', headers: H }).catch(() => {})
   await fsq('DELETE', `benchreg%3Apost/${postId}`)
-  if (roleDoc) await fsq('DELETE', roleDoc)
+  await lib.forgetTestUsers(projectId, { alias }, out)
 }
 
 try {

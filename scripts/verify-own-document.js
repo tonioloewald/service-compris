@@ -84,8 +84,10 @@ const phone = (idToken) => {
 }
 const stored = async (p) => (await lib.api('GET', `${documents}/${p.split('/').map(encodeURIComponent).join('/')}`)).json?.fields
 const personOf = async (uid) => (await stored(`system:sign-in/${uid}`))?.person?.stringValue
+const minted = []
 const account = () => {
   const out = bun('sandbox-token.js', '--role listener --level basic --export')
+  minted.push(out)
   return out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
 }
 
@@ -139,19 +141,18 @@ try {
 
   // --- someone who also runs the site (#5034) -----------------------------------------
   const out = bun('sandbox-token.js', '--role siteowner --grant owner,author --export')
-  const [siteToken, siteRole] = ['ID_TOKEN', 'ROLE_DOC'].map((k) => out.match(new RegExp(`SANDBOX_${k}=(\\S+)`))[1])
-  try {
-    const site = phone(siteToken)
-    const roles = async () => (await (await fetch(`${base}/user`, { headers: { Authorization: `Bearer ${siteToken}` } })).json()).roles
-    ok("the site's owner keeps a library here too", (await site.create("the owner's")) === 200 && (await site.read()) === "the owner's")
-    ok('deleting it in the app, naming no app', (await signin({ action: 'delete-account', confirm: true }, siteToken)).json?.deleted === true)
-    ok('takes the library', (await site.read()) === 404)
-    ok('and leaves them signed in, as the owner', String((await roles())?.sort()) === 'author,owner', await roles())
-  } finally {
-    await lib.api('DELETE', `${documents}/${siteRole}`)
-  }
+  minted.push(out)
+  const siteToken = out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
+  const site = phone(siteToken)
+  const roles = async () => (await (await fetch(`${base}/user`, { headers: { Authorization: `Bearer ${siteToken}` } })).json()).roles
+  ok("the site's owner keeps a library here too", (await site.create("the owner's")) === 200 && (await site.read()) === "the owner's")
+  ok('deleting it in the app, naming no app', (await signin({ action: 'delete-account', confirm: true }, siteToken)).json?.deleted === true)
+  ok('takes the library', (await site.read()) === 404)
+  ok('and leaves them signed in, as the owner', String((await roles())?.sort()) === 'author,owner', await roles())
 } catch (e) {
   ok('the run finished', false, e.message)
+} finally {
+  await lib.forgetTestUsers(projectId, { alias }, ...minted)
 }
 console.log(failures ? `\n${failures} of ${step} checks FAILED\n` : `\nall ${step} checks passed\n`)
 process.exit(failures ? 1 : 0)

@@ -36,7 +36,7 @@
 import fs from 'fs'
 import path from 'path'
 import { execSync } from 'child_process'
-import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, functionsBaseOf, hostDatabaseOf, hostPersonFor } from './sandbox-lib.js'
+import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, forgetTestUsers, functionsBaseOf, hostDatabaseOf, hostPersonFor } from './sandbox-lib.js'
 
 const { val } = parseArgs(process.argv)
 const ALIAS = val('alias') ?? 'sandbox'
@@ -109,8 +109,9 @@ console.log(`\nverify-install → ${projectId}\n`)
 // fresh host has nobody privileged, and the ceremony is how that changes.
 let idToken = ''
 let uid = ''
+let minting = ''
 try {
-  const out = execSync(
+  const out = minting = execSync(
     `bun ${path.join(projectRoot, 'scripts', 'sandbox-token.js')} --alias ${ALIAS} --role installer --export`,
     { encoding: 'utf-8', cwd: projectRoot }
   )
@@ -524,6 +525,7 @@ await firestore('DELETE', 'verify%3Atask/t1')
 await firestore('DELETE', 'grant/verify')
 await wipeManifests()
 await wipeRolesFor(uid)
+await forgetTestUsers(projectId, { alias: ALIAS }, minting)
 
 console.log(
   failures

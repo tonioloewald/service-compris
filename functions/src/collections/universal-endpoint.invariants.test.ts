@@ -2,15 +2,16 @@
 // @ts-ignore - bun:test types intermittently available
 import { describe, test, expect } from 'bun:test'
 import { runWritePipeline } from './write-pipeline'
+import { compileProcedure, runProcedure } from '../procedures/vm'
 
 /**
  * Universal-endpoint acceptance invariants — §9 of UNIVERSAL-ENDPOINT.md.
  *
  * "Invariants (for the implementer; each should be a test)." This file is the
- * executable form of that list. Most are still `test.todo`: the isWriteAllowed /
- * procedures machinery does not exist yet (see UNIVERSAL-ENDPOINT-GAP-ANALYSIS.md),
- * so those are acceptance criteria, not passing tests. 9.8 and 9.9 have SHIPPED
- * in the write pipeline and are real tests below.
+ * executable form of that list. Most are still `test.todo`: rules and transforms
+ * in ajs (isWriteAllowed, beforeWrite) do not exist yet (see
+ * UNIVERSAL-ENDPOINT-GAP-ANALYSIS.md), so those are acceptance criteria, not
+ * passing tests. Procedures have shipped (D30), and so have 9.8 and 9.9.
  *
  * As the pieces land, convert each `test.todo(name)` to `test(name, () => …)`.
  * Where an invariant *preserves* current behavior, the existing oracle already
@@ -27,16 +28,23 @@ import { runWritePipeline } from './write-pipeline'
 describe('§9 universal-endpoint invariants (Phase-1 acceptance)', () => {
   // ── Trust boundary (§2) ────────────────────────────────────────────────
   describe('trust boundary', () => {
-    // 1. A procedure cannot acquire any capability the caller does not hold.
-    //    Build a principal with cap set C; run a procedure that reaches for a
-    //    cap ∉ C; assert the VM denies it (no amplification). Vary C.
-    //    FIXTURE: the toy capability (toy-capability.ts / toy-capability.test.ts,
-    //    §2.6) — present ⇒ usable, absent ⇒ VM-denied — exercises the gate and the
-    //    tiers (unauth⇒denied, non-admin⇒inert, admin⇒active) before any real cap.
-    //    Baseline (no-cap) enforcement is token pass-through: a procedure's
-    //    store cap is bound to the caller's token, so sub-requests re-enter the
-    //    same getUserRoles + getMethodAccess check as the direct /doc path.
-    test.todo('9.1 procedure cannot exceed the caller’s capability set')
+    // 1. A procedure cannot acquire a capability it was not approved for. D30
+    //    amended whose set that is: the manifest's, approved at install, and
+    //    not the caller's. So the caller's roles, however strong, add nothing.
+    //    The rest of the gate is in procedures/procedures.test.ts.
+    test('9.1 a procedure has only the capabilities it was approved for, whoever calls it (D30)', async () => {
+      const source = `
+function f({ input, caller }) {
+  let r = entitlementRecord({ handle: input.h, entitlement: 'pro', action: 'grant' })
+  return { r }
+}`
+      const caller = { uid: 'u', person: 'p', roles: ['owner', 'admin', 'developer', 'configurator'] }
+      const compiled = compileProcedure(source, [])
+      const out = 'error' in compiled ? compiled : await runProcedure(compiled.ast, { input: { h: 'x' }, caller }, {})
+      expect(out.error).toMatch(/entitlementRecord/)
+      expect(out.error).not.toMatch(/token/) // not a typo in the source
+      expect(compileProcedure(source, ['appstore', 'entitlement'])).toHaveProperty('ast')
+    })
 
     // 2. isWriteAllowed cannot write — attempting to obtain a write capability
     //    inside a rule is a VM error, NOT a runtime convention check. Assert the
@@ -135,9 +143,8 @@ describe('§9 universal-endpoint invariants (Phase-1 acceptance)', () => {
 
   // ── Observability (§4.3, §7) ───────────────────────────────────────────
   describe('observability', () => {
-    // 11. Every procedure invocation is logged with procedure name AND version
-    //     (so legacy versions are visible and retired deliberately, §4.3).
-    test.todo('9.11 every procedure invocation logged with name + version')
+    // 11. Every procedure invocation is logged with its name AND version (§4.3):
+    //     tested where the endpoint is, procedures/procedures.test.ts.
 
     // 12. Every query is logged with shape and cost (slowness discovered from
     //     logs, not a bill, §7).

@@ -19,7 +19,7 @@ import { describe, test, expect } from 'bun:test'
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - plain JS module, no declarations
-import { resolveSandbox, publicCount, assertRecentBackup } from './sandbox-lib.js'
+import { resolveSandbox, publicCount, assertRecentBackup, forgetSignIns, productionProjectId, testUserIn } from './sandbox-lib.js'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -374,5 +374,26 @@ describe('operatorSignIn — a sandbox test identity at provider level (D34, #50
     const apiFn = async (_: string, url: string) =>
       url.includes('run.googleapis.com') ? { ok: true, json: { template: { serviceAccount: 'fn@p.iam' } } } : { ok: false, status: 403, json: {} }
     await expect(operatorSignIn('p', { region: 'r', uid: 'u1', apiFn })).rejects.toThrow('add-iam-policy-binding fn@p.iam --project p')
+  })
+})
+
+describe('forgetting test users (#2487)', () => {
+  const printed = (email: string, roleDoc = 'role/sandbox-batchtest-0a1b2c3d') =>
+    `export SANDBOX_ID_TOKEN=x\nexport SANDBOX_UID=u1\nexport SANDBOX_ROLE_DOC=${roleDoc}\nexport SANDBOX_EMAIL=${email}\n`
+
+  test("one run's own user is named, with its role", () => {
+    expect(testUserIn(printed('sandbox-batchtest-0a1b2c3d@example.test'))).toEqual({ uid: 'u1', roleDoc: 'role/sandbox-batchtest-0a1b2c3d' })
+  })
+
+  test('nobody else is: a pinned login, a real address, a real role, or nothing', () => {
+    for (const email of ['sandbox-owner@example.test', 'owner@example.org', 'sandbox-x-0a1b2c3d@example.test.evil.example', '']) expect(testUserIn(printed(email))).toBeNull()
+    for (const nothing of ['', undefined, 'sandbox-token: signUp failed']) expect(testUserIn(nothing)).toBeNull()
+    expect(testUserIn(printed('sandbox-x-0a1b2c3d@example.test', 'role/owner'))?.roleDoc).toBeNull()
+  })
+
+  test('and never on production', async () => {
+    for (const id of ['liquid-force-425209-g2', productionProjectId()].filter(Boolean)) {
+      await expect(forgetSignIns(id as string, { alias: 'default' }, ['u1'])).rejects.toThrow('production')
+    }
   })
 })

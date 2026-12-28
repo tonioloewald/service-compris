@@ -74,6 +74,13 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
     That token is a link that skips the area's rules.
   - A refused upload is refused before it is hashed, and a 25 MB one is no
     longer copied twice in memory.
+- **A post's page always has the post's title** (#2487). On a host that renders
+  each request (the default; `RENDER_ON_STORE` serves stored pages), the page's
+  title, summary and image went out as the blog's own whenever the blog's part
+  finished first, which it did once its cache was warm. Shared links showed it.
+  - A call straight to the `prefetch` function was a 500; it is a page now.
+  - `bun run deploy` checks that Hosting drops a visitor's own `X-Forwarded`
+    headers, since a page is cached for everyone on Hosting's word.
 - **Tables in blog posts** have room around their cells, shaded alternate rows
   and a coloured header, in light and dark. A wide one scrolls by itself.
 - **The GitHub repo is `tonioloewald/service-compris`** (#2926); it was

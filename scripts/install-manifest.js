@@ -32,7 +32,7 @@ if (!file || file.startsWith('--')) {
 }
 const manifest = JSON.parse(fs.readFileSync(file, 'utf-8'))
 
-let projectId, token, roleDoc
+let projectId, token, minted
 // The alias the host goes by, for a project holding more than one host (#4845).
 const ALIAS = has('production') ? 'default' : val('alias') ?? 'sandbox'
 if (has('production')) {
@@ -48,12 +48,11 @@ if (has('production')) {
   const alias = val('alias') ?? 'sandbox'
   projectId = lib.resolveSandbox(alias).projectId
   await lib.assertProbeAllowed(projectId, { alias })
-  const out = execSync(
+  const out = minted = execSync(
     `bun ${new URL('sandbox-token.js', import.meta.url).pathname} --alias ${alias} --role installer --grant configurator --export`,
     { encoding: 'utf-8', cwd: lib.projectRoot }
   )
   token = out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
-  roleDoc = (out.match(/SANDBOX_ROLE_DOC=(\S+)/) ?? [])[1]
 }
 
 // No token: propose it and let a configurator approve in the browser.
@@ -108,10 +107,5 @@ try {
   console.log(`${projectId}: ${manifest.name}@${manifest.version} → ${res.status} ${text}`)
   process.exitCode = res.ok ? 0 : 1
 } finally {
-  if (roleDoc) {
-    await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/${lib.hostDatabaseOf(projectId, { alias: ALIAS })}/documents/${roleDoc}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${lib.token()}` },
-    }).catch(() => {})
-  }
+  if (minted) await lib.forgetTestUsers(projectId, { alias: ALIAS }, minted)
 }

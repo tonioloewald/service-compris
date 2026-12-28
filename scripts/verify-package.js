@@ -14,6 +14,9 @@
  * missing file, a bad `exports` map, and a stray import of a devDependency —
  * none of which a compiler flag would.
  *
+ * It also says how big the package is, and by how much it grew since the
+ * version on npm: growth nobody noticed is only ever found by looking (#2487).
+ *
  * Run: bun scripts/verify-package.js     (also runs from prepublishOnly)
  */
 import { execSync } from 'child_process'
@@ -30,13 +33,36 @@ const ok = (label, cond, detail = '') => {
   if (!cond) failures += 1
 }
 
+/** The package's size against the one on npm. It informs; it never fails the check. */
+function reportSize({ size, unpackedSize, entryCount }) {
+  const kB = (n) => `${(n / 1000).toFixed(1)} kB`
+  const now = `${kB(size)} packed, ${kB(unpackedSize)} unpacked, ${entryCount} files`
+  let was = 'npm could not be asked for the published size'
+  try {
+    const published = JSON.parse(execSync(`npm view ${pkg.name} version dist.unpackedSize dist.fileCount --json`, {
+      cwd: root,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 15_000,
+    }))
+    const before = published['dist.unpackedSize']
+    const change = ((unpackedSize - before) / before) * 100
+    was = `${published.version} on npm is ${kB(before)} unpacked, ${published['dist.fileCount']} files: ${change >= 0 ? '+' : ''}${change.toFixed(1)}%`
+  } catch {
+    // Offline, or never published.
+  }
+  console.log(`  --  size: ${now}\n      ${was}`)
+}
+
 try {
   execSync('npm run build:lib', { cwd: root, stdio: 'pipe' })
-  const tgz = execSync('npm pack --pack-destination ' + dir, {
+  const [packed] = JSON.parse(execSync('npm pack --json --pack-destination ' + dir, {
     cwd: root,
     encoding: 'utf-8',
     stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim().split('\n').pop()
+  }).replace(/^[^[]*/, ''))
+  const tgz = packed.filename
+  reportSize(packed)
 
   // INSTALL it, do not just untar it. A consumer runs `npm install`, which
   // resolves the exports map and pulls peer dependencies — `tosijs-schema` is

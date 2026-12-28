@@ -20,10 +20,14 @@ export function firstImage(content: string | undefined): string | undefined {
 }
 
 /**
- * The public origin a request arrived on. Firebase Hosting forwards the
- * site's host in `x-forwarded-host`; a direct call to the function falls back
- * to its own host. Only the requester sees the result (SSR HTML is not cached
- * here), so a spoofed header only misleads the spoofer.
+ * The public origin a request arrived on. Firebase Hosting puts the site's
+ * host in `x-forwarded-host`; a direct call to the function falls back to its
+ * own host.
+ *
+ * Hosting caches the page this goes into, for everyone. That is safe because it
+ * REPLACES the header: a visitor who sends one doesn't reach us with it
+ * (tested on the sandbox 2026-12-28; `scripts/deploy.js` checks it on every
+ * deploy). Called directly, a forged header misleads only whoever forged it.
  */
 export function siteOrigin(headers: Record<string, unknown>): string {
   const pick = (v: unknown) => (Array.isArray(v) ? v[0] : v)

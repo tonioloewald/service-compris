@@ -43,6 +43,7 @@ const call = async (method, target, bearer, body) => {
   }
   return { status: res.status, json, text }
 }
+const minted = []
 /** A test identity: its password's ID token (basic), its uid, its role document. */
 const person = (role, grant) => {
   const out = execSync(
@@ -50,6 +51,7 @@ const person = (role, grant) => {
     { encoding: 'utf-8', cwd: lib.projectRoot }
   )
   const get = (k) => out.match(new RegExp(`SANDBOX_${k}=(\\S+)`))?.[1]
+  minted.push(out)
   return { basic: get('ID_TOKEN'), uid: get('UID'), roleDoc: grant && get('ROLE_DOC') }
 }
 
@@ -89,7 +91,8 @@ try {
   ok('the run finished', false, e.message)
 } finally {
   // Made by this run, seconds ago.
-  for (const doc of [target, owner.roleDoc]) await lib.api('DELETE', `${documents}/${doc}`)
+  await lib.api('DELETE', `${documents}/${target}`)
+  await lib.forgetTestUsers(projectId, { alias }, ...minted)
 }
 console.log(failures ? `\n${failures} of ${step} checks FAILED\n` : `\nall ${step} checks passed\n`)
 process.exit(failures ? 1 : 0)

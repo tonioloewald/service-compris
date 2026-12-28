@@ -56,14 +56,26 @@ export const getPrefetchData = async (
   // structural: under the route-contribution model a contributed handler should
   // not be ABLE to render privileged content, whoever wrote it.
   const publicReq = asPublicRequest(req)
+  // The handlers run at the same time, so each fills in the page's head on a
+  // copy of its own, and what each changed is applied in the order they
+  // registered: the page's, then the post's over it. Sharing one object, the
+  // last to finish won, and a post was titled "Blog" whenever its handler was
+  // quicker than the page's (#2487).
+  const given = { ...options }
+  const heads = prefetches.map(() => ({ ...given }))
   const prefetched = await Promise.all(
-    prefetches.map((f) =>
-      f(publicReq, res, url, options).catch((error) => {
+    prefetches.map((f, i) =>
+      f(publicReq, res, url, heads[i]).catch((error) => {
         log.warn('Prefetch handler failed:', error)
         return {}
       })
     )
   )
+  for (const head of heads) {
+    for (const key of Object.keys(head) as (keyof PageOptions)[]) {
+      if (head[key] !== given[key]) options[key] = head[key] as string
+    }
+  }
   return Object.assign({}, ...prefetched)
 }
 
@@ -115,8 +127,10 @@ export const handlePrefetch: Handler = async (req, res) => {
     return
   }
 
-  const url = (req.headers['x-forwarded-url'] ||
-    req.headers['x-original-url']) as string
+  // Hosting names the page asked for in x-forwarded-url, over anything the
+  // visitor sent (the deploy checks that it still does). A call straight to the
+  // function has no such header, and asks for its own path.
+  const url = String(req.headers['x-forwarded-url'] || req.headers['x-original-url'] || req.url || '/')
 
   if (redirected(url, req, res)) return
 

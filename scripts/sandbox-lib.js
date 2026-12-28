@@ -470,6 +470,61 @@ export function resolveSandbox(alias) {
   return { alias, projectId: id }
 }
 
+/**
+ * What `sandbox-token.js --export` made, from what it printed. Null for a
+ * `--pin` login, which is meant to stay, and for anything else that isn't one
+ * run's own throwaway: a host's real people are never what this names.
+ */
+export function testUserIn(printed) {
+  const get = (k) => String(printed ?? '').match(new RegExp(`SANDBOX_${k}=(\\S+)`))?.[1]
+  const [uid, email, roleDoc] = ['UID', 'EMAIL', 'ROLE_DOC'].map(get)
+  if (!uid || !/^sandbox-[\w-]+-[0-9a-f]{8}@example\.test$/.test(email ?? '')) return null
+  return { uid, roleDoc: /^role\/sandbox-[\w-]+-[0-9a-f]{8}$/.test(roleDoc ?? '') ? roleDoc : null }
+}
+
+/**
+ * Remove sign-ins a script made on a sandbox: each one's account and record,
+ * and the person behind it. Says what it could not remove; never throws, since
+ * it runs in clean-ups. Returns how many accounts are left.
+ */
+export async function forgetSignIns(projectId, { alias }, uids) {
+  if (projectId === productionProjectId() || projectId === KNOWN_PRODUCTION) throw new Error(`${projectId} is production: its people are not test users`)
+  const documents = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${hostDatabaseOf(projectId, { alias })}/documents`
+  const people = new Set()
+  let left = 0
+  for (const uid of new Set([...uids].filter(Boolean))) {
+    try {
+      people.add((await api('GET', `${documents}/system%3Asign-in/${uid}`)).json?.fields?.person?.stringValue)
+      await api('DELETE', `${documents}/system%3Asign-in/${uid}`)
+      // This API wants the project named for quota.
+      const gone = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:delete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token()}`, 'x-goog-user-project': projectId, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ localId: uid }),
+      })
+      // 400: already gone, as after `delete-account`.
+      if (!gone.ok && gone.status !== 400) throw new Error(String(gone.status))
+    } catch (e) {
+      left++
+      console.log(`   left behind: test sign-in ${uid} (${e.message})`)
+    }
+  }
+  for (const person of people) if (person) await api('DELETE', `${documents}/system%3Aperson/${person}`).catch(() => {})
+  return left
+}
+
+/**
+ * Remove the test users these `sandbox-token.js --export` runs made, with the
+ * roles they were given. Every script that mints one ends with this: they used
+ * to stay, a new account each run, some still holding a role (#2487).
+ */
+export async function forgetTestUsers(projectId, { alias }, ...printed) {
+  const users = printed.map(testUserIn).filter(Boolean)
+  const documents = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${hostDatabaseOf(projectId, { alias })}/documents`
+  for (const { roleDoc } of users) if (roleDoc) await api('DELETE', `${documents}/${roleDoc}`).catch(() => {})
+  return forgetSignIns(projectId, { alias }, users.map((u) => u.uid))
+}
+
 export const token = () =>
   execSync('gcloud auth print-access-token', {
     encoding: 'utf-8',

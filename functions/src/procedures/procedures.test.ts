@@ -23,6 +23,7 @@ import { accountTokenFor, personForAccountToken } from '../account-token'
 import { procedureNameOf, runHandler } from './run-endpoint'
 import { purchaseClaims } from './purchase-claim'
 import type { HttpRequest, HttpResponse } from '../http'
+import { setLogSink } from '../log'
 
 const opts = { unenforced: (s: Record<string, unknown>) => unenforcedKeywords(s as never) as string[], knownRoles: Object.values(ROLES) }
 
@@ -785,6 +786,24 @@ describe('POST /run', () => {
       originalTransactionId: '100', transactionId: '101', expiresAt: new Date(1_830_000_000_000).toISOString(), revokedAt: null,
       asOf: new Date(1_800_000_000_000).toISOString(), _created: '2026-12-06T12:00:00.000Z', _modified: '2026-12-06T12:00:00.000Z', _by: 'shop:entitlements',
     })
+  })
+
+  test('every run is logged with the name and version that ran, how it ended and its fuel, and nothing it was given', async () => {
+    const { handler } = await runHarness()
+    const lines: string[] = []
+    const keep = (...args: unknown[]) => void lines.push(args.map(String).join(' '))
+    setLogSink({ info: keep, warn: keep, error: keep })
+    try {
+      await call(handler)
+      await call(handler, { body: { signedPayload: 'no-such-payload' } })
+    } finally {
+      setLogSink(console)
+    }
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatch(/^run: shop:[\w-]+ \([0-9a-f]{8,}\) ok, fuel \d+$/)
+    expect(lines[1]).toMatch(/^run: shop:[\w-]+ \([0-9a-f]{8,}\) failed 4\d\d, fuel \d+$/)
+    // The version is the source's: the same for both, and in neither line is the payload.
+    expect(lines[0].match(/\((\w+)\)/)?.[1]).toBe(lines[1].match(/\((\w+)\)/)?.[1])
   })
 
   test('repeats are harmless, older news is stale, newer news wins', async () => {

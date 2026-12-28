@@ -17,7 +17,7 @@
 
 import { execSync } from 'child_process'
 import path from 'path'
-import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, functionsBaseOf, hostDatabaseOf } from './sandbox-lib.js'
+import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, forgetTestUsers, functionsBaseOf, hostDatabaseOf } from './sandbox-lib.js'
 
 const { val } = parseArgs(process.argv)
 const ALIAS = val('alias') ?? 'sandbox'
@@ -97,8 +97,9 @@ console.log(`\nverify-token → ${projectId}\n`)
 let human = ''
 let uid = ''
 let ROLE_DOC = ''
+let minting = ''
 try {
-  const out = execSync(
+  const out = minting = execSync(
     `bun ${path.join(projectRoot, 'scripts', 'sandbox-token.js')} ` +
       `--alias ${ALIAS} --role agentboss --grant author,admin --export`,
     { encoding: 'utf-8', cwd: projectRoot }
@@ -280,6 +281,7 @@ if (minted.json?.id) {
 // restoring it left an author+admin grant behind after every run.
 await firestore('DELETE', ROLE_DOC)
 await firestore('DELETE', 'blog:post/token-probe')
+await forgetTestUsers(projectId, { alias: ALIAS }, minting)
 
 console.log(
   failures

@@ -114,20 +114,7 @@ try {
 } finally {
   // Made by this run, moments ago: its identities, their people and its grant.
   await lib.api('DELETE', `${documents}/${roleDoc}`)
-  const people = new Set()
-  for (const uid of made) if (uid) people.add(await personOf(uid))
-  for (const uid of made) {
-    if (!uid) continue
-    await lib.api('DELETE', `${documents}/system%3Asign-in/${uid}`)
-    // This API wants the project named for quota.
-    const gone = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:delete`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${lib.token()}`, 'x-goog-user-project': projectId, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ localId: uid }),
-    })
-    if (!gone.ok && gone.status !== 400) console.log(`   left behind: auth user ${uid} (${gone.status})`)
-  }
-  for (const person of people) if (person) await lib.api('DELETE', `${documents}/system%3Aperson/${person}`)
+  await lib.forgetSignIns(projectId, { alias }, made)
 }
 console.log(failures ? `\n${failures} of ${step} checks FAILED\n` : `\nall ${step} checks passed\n`)
 process.exit(failures ? 1 : 0)

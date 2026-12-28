@@ -106,19 +106,8 @@ try {
   ok('the run finished', false, e.message)
 } finally {
   // Made seconds ago, by this run: its identities, its grant and its person.
-  const person = (await lib.api('GET', `${documents}/system%3Asign-in/${ownerUid}`)).json?.fields?.person?.stringValue
   await lib.api('DELETE', `${documents}/${roleDoc}`)
-  for (const uid of made.filter(Boolean)) {
-    await lib.api('DELETE', `${documents}/system%3Asign-in/${uid}`)
-    // This API wants the project named for quota.
-    const gone = await fetch(`${admin}:delete`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${lib.token()}`, 'x-goog-user-project': projectId, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ localId: uid }),
-    })
-    if (!gone.ok) console.log(`   left behind: auth user ${uid} (${gone.status})`)
-  }
-  if (person) await lib.api('DELETE', `${documents}/system%3Aperson/${person}`)
+  await lib.forgetSignIns(projectId, { alias }, made)
 }
 console.log(failures ? `\n${failures} of ${step} checks FAILED\n` : `\nall ${step} checks passed\n`)
 process.exit(failures ? 1 : 0)

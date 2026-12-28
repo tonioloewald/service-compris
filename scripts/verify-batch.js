@@ -84,5 +84,6 @@ ok('an unchanged document is a no-op inside a commit', idem.status===200 && (awa
 await fetch(`${BASE}/install?name=batchtest`,{method:'DELETE',headers:H})
 for (const i of ['a','b','c','d','e','f']) await fsq('DELETE',`batchtest%3Aevent/${i}`)
 await fsq('DELETE','system%3Aseq/batchtest%3Aevent')
+await lib.forgetTestUsers(projectId, { alias }, out)
 console.log(fails?`\n${fails} of ${n} FAILED\n`:`\nall ${n} checks passed\n`)
 process.exit(fails?1:0)

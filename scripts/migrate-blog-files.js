@@ -97,7 +97,7 @@ if (!has('apply')) {
 
 // ── who runs it ──────────────────────────────────────────────────────────
 let token
-let roleDoc
+let minted
 if (isProduction) {
   token = await lib.agentToken(lib.siteBase(projectId), {
     label: `migration × ${folder}/ → ${area}`,
@@ -105,12 +105,11 @@ if (isProduction) {
     open: !has('no-open'),
   })
 } else {
-  const out = execSync(
+  const out = minted = execSync(
     `bun ${path.join(lib.projectRoot, 'scripts/sandbox-token.js')} --alias ${alias} --role migrator --grant author --export`,
     { encoding: 'utf-8', cwd: lib.projectRoot }
   )
   token = out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
-  roleDoc = (out.match(/SANDBOX_ROLE_DOC=(\S+)/) ?? [])[1]
 }
 
 // ── copy ─────────────────────────────────────────────────────────────────
@@ -135,12 +134,7 @@ try {
     }
   }
 } finally {
-  if (roleDoc) {
-    await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/${lib.hostDatabaseOf(projectId, { alias })}/documents/${roleDoc}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${lib.token()}` },
-    }).catch(() => {})
-  }
+  if (minted) await lib.forgetTestUsers(projectId, { alias }, minted)
 }
 
 console.log(`\n${projectId}: ${tally.imported} imported, ${tally.unchanged} unchanged, ${tally.failed} failed, ${tooLarge.length} skipped (too large).`)

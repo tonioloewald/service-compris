@@ -17,7 +17,7 @@
  */
 import { execSync } from 'child_process'
 import { createHash } from 'crypto'
-import { functionsBaseOf, hostDatabaseOf } from './sandbox-lib.js'
+import { functionsBaseOf } from './sandbox-lib.js'
 const lib = await import(new URL('sandbox-lib.js', import.meta.url).href)
 const alias = (() => {
   const i = process.argv.indexOf('--alias')
@@ -32,7 +32,6 @@ const out = execSync(
   { encoding: 'utf-8', cwd: new URL('..', import.meta.url).pathname }
 )
 const tok = out.match(/SANDBOX_ID_TOKEN=(\S+)/)[1]
-const roleDoc = (out.match(/SANDBOX_ROLE_DOC=(\S+)/) ?? [])[1]
 const AUTH = { Authorization: `Bearer ${tok}` }
 
 let fails = 0
@@ -54,7 +53,7 @@ const follow = async (res) => {
 }
 
 /** The bucket as the owner sees it, which no rule applies to. */
-const bucket = lib.hostSettingsOf(projectId, { alias }).bucket ?? (await lib.api('GET', `https://firebasestorage.googleapis.com/v1beta/projects/${projectId}/defaultBucket`)).json?.bucket?.name?.split('/').pop()
+const bucket = await lib.hostBucketName(projectId, { alias })
 const OBJECTS = `https://storage.googleapis.com/storage/v1/b/${bucket}/o`
 const stored = async (prefix) => ((await lib.api('GET', `${OBJECTS}?prefix=${encodeURIComponent(prefix)}`)).json?.items ?? []).map((o) => o.name)
 /** The key of a file, from its metadata document. */
@@ -288,12 +287,7 @@ try {
   await cleanup()
   const left = (await stored('blobtest:')).filter((name) => !leftBefore.includes(name))
   ok('nothing this run stored is left in the bucket', left.length === 0, left.join(', '))
-  if (roleDoc) {
-    await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/${hostDatabaseOf(projectId, { alias })}/documents/${roleDoc}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${lib.token()}` },
-    }).catch(() => {})
-  }
+  await lib.forgetTestUsers(projectId, { alias }, out)
 }
 
 console.log(`delivery path exercised: ${deliveryPath ?? 'unknown'} (via ${BASE} — the function URL, NOT the Hosting CDN)`)

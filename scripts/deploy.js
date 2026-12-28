@@ -283,6 +283,16 @@ if (!hasSite) {
     for (const problem of graph.problems) problems.push(`client module ${problem}`)
   }
 
+  // A page is cached for everyone and trusts Hosting's word for which page it
+  // is and on which host, so Hosting must drop a visitor's own (#2487). The
+  // address is made up for this run: nothing real can be cached wrong.
+  const forged = await fetch(`${siteUrl}/?forged=${Date.now().toString(36)}`, {
+    headers: { 'X-Forwarded-Host': 'forged.example', 'X-Forwarded-Url': '/no-such-page-forged' },
+  }).then(async (r) => ({ status: r.status, html: await r.text() }), () => ({ status: 0, html: '' }))
+  const believed = forged.status !== site.status || forged.html.includes('forged.example') || forged.html.includes('no-such-page-forged')
+  console.log(`   ${believed ? 'BAD' : 'ok '} a visitor's own X-Forwarded headers are ${believed ? `believed (${forged.status})` : 'dropped'}`)
+  if (believed) problems.push(`a visitor can say which page or host is served: ${forged.status}`)
+
   // Render on store serves a post as readable HTML, not only as JSON for the
   // client (#4063). Silent if it breaks: people see the app, fetchers see nothing.
   const envFile = path.join(lib.projectRoot, `functions/.env.${projectId}`)

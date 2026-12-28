@@ -10,7 +10,7 @@
 import { execSync } from 'child_process'
 import { createHash, randomBytes } from 'crypto'
 import path from 'path'
-import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, functionsBaseOf, hostDatabaseOf } from './sandbox-lib.js'
+import { resolveSandbox, projectRoot, parseArgs, token, assertProbeAllowed, forgetTestUsers, functionsBaseOf, hostDatabaseOf } from './sandbox-lib.js'
 
 const { val } = parseArgs(process.argv)
 const ALIAS = val('alias') ?? 'sandbox'
@@ -152,6 +152,7 @@ ok('a request with no roles is refused — the human must see what they grant',
    noRoles.status === 400, `${noRoles.status} ${noRoles.text.slice(0, 80)}`)
 
 await firestore('DELETE', 'blog:post/authz-probe')
+await forgetTestUsers(projectId, { alias: ALIAS }, out)
 
 console.log(failures ? `\n${failures} of ${step} checks FAILED\n` : `\nall ${step} checks passed\n`)
 process.exit(failures ? 1 : 0)
