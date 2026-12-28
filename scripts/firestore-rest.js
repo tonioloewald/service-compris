@@ -20,6 +20,18 @@ export const decodeValue = (v) => {
 }
 export const decode = (fields) => Object.fromEntries(Object.entries(fields ?? {}).map(([k, v]) => [k, decodeValue(v)]))
 
+/** A JSON value as Firestore REST writes it: for documents that came from JSON, not for copying one. */
+export const encodeValue = (v) => {
+  if (v === null || v === undefined) return { nullValue: null }
+  if (typeof v === 'boolean') return { booleanValue: v }
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }
+  if (typeof v === 'string') return { stringValue: v }
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(encodeValue) } }
+  if (typeof v === 'object') return { mapValue: { fields: encode(v) } }
+  throw new Error(`cannot encode ${typeof v}`)
+}
+export const encode = (data) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, encodeValue(v)]))
+
 export const string = (value) => ({ stringValue: value })
 export const strings = (values) => ({ arrayValue: { values: values.map(string) } })
 
@@ -46,6 +58,13 @@ export function firestoreRest({ projectId, database = '(default)', emulator, tok
         pageToken = body.nextPageToken
       } while (pageToken)
       return out
+    },
+    /** One document's fields, or null when there is none. */
+    async get(document) {
+      const res = await fetch(`${api}/${root}/${document.split('/').map(encodeURIComponent).join('/')}`, { headers: headers() })
+      if (res.status === 404) return null
+      if (!res.ok) throw new Error(`get ${document}: ${res.status} ${await res.text()}`)
+      return (await res.json()).fields ?? {}
     },
     /** One atomic commit. Throws, having written nothing, when any precondition fails. */
     async commit(writes) {

@@ -564,6 +564,25 @@ A retry that must be a no-op should be a `PUT` or an upsert through `POST /docs`
 — an explicit `POST` asserts "not yet" and is refused with `exists` when the
 document is already there, identical or not.
 
+**Moving a log to another host, or putting one back.** Writing the rows through
+`/doc` would number them again, sign them as you and date them now. The
+operator's script keeps `_seq`, `_by` and `_created` as they were:
+
+```bash
+# <export>: a `bun run backup` snapshot, or the saved answer(s) of ?since=0
+bun scripts/restore-collection.js --from <export> --collection virta:event --alias staging           # says what it would do
+bun scripts/restore-collection.js --from <export> --collection virta:event --alias staging --write
+bun scripts/restore-collection.js --from <export> --collection virta:event --data .local --write     # a Bun host, stopped
+```
+
+It writes with your database credentials, so no caller of the host can do it. The
+collection must be installed on the target and never have been written to; the
+rows must fit its schema and be complete: an immutable log's run from 1 without a
+gap, unless you say a row was removed on purpose (`--allow-gaps`). It reads
+everything back at the end, and a delta from 0 then answers what it did on the
+old host. Keep writers and replicas away until it is done. `_by` still names
+people of the old host.
+
 Several documents, atomically:
 
 ```bash

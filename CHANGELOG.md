@@ -81,6 +81,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - A call straight to the `prefetch` function was a 500; it is a page now.
   - `bun run deploy` checks that Hosting drops a visitor's own `X-Forwarded`
     headers, since a page is cached for everyone on Hosting's word.
+- **A sequenced collection can be moved or put back whole** (#4451):
+  `scripts/restore-collection.js` writes a backup or a saved delta into an empty
+  collection with `_seq`, `_by` and `_created` as they were, on Firestore or a
+  Bun host. BETA.md, "Moving a log to another host".
 - **Stored pages hold up when something fails** (`RENDER_ON_STORE`, #3108).
   - Refreshing pages after a write is tried again before giving up. A failure
     was only logged, and a post taken down could be served for a day.

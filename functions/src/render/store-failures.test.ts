@@ -23,7 +23,8 @@ let host: LocalHost
 /** Write a document and do what the endpoint does after a write. */
 const write = async (collection: string, id: string, after: Record<string, unknown>) => {
   const path = `${collection}/${id}`
-  const before = (await dataStore.get(path)) ?? undefined
+  const stored = await dataStore.get(path)
+  const before = stored.exists ? stored.data : undefined
   await dataStore.set(path, after)
   await invalidateAfterWrite(collection)(after, null, { path, before, after })
 }
