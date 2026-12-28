@@ -333,8 +333,8 @@ export async function runWritePipeline(
     const content = withoutStamps(data)
     const errors: Array<{ path: string; message: string }> = []
     // `strict: true` — see the identical note in `doc.ts`'s validateWithSchema.
-    // Without it tosijs-schema stride-samples arrays past ~100 entries, so the
-    // write gate would only spot-check long arrays. Kept in lockstep with
+    // Without it tosijs-schema before 1.16 samples long arrays, so the write
+    // gate would only spot-check them. Kept in lockstep with
     // `doc.ts` deliberately: a divergence here is a shadow-mode false match.
     // Fields the transform fills are not required of the caller (#4875); the
     // full schema is checked on the transform's output below.

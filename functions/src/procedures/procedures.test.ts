@@ -810,7 +810,7 @@ function f({ input, caller }) {
   let e = Error('${message}')
   return { e }
 }`
-    for (const message of ['the store is down; try again', 'Input validation failed: not really']) {
+    for (const message of ['the store is down; try again', 'Input validation failed: not really', 'Input validation failed: args do not match expected schema']) {
       const { handler } = await runHarness({ source: says(message), uid: SIGNED })
       const r = await call(handler, { body: { signedPayload: 'renew' } })
       expect([message, r.status]).toEqual([message, 422])

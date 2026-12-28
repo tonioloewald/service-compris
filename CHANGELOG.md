@@ -67,6 +67,16 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **The GitHub repo is `tonioloewald/service-compris`** (#2926); it was
   `tosijs-platform`. GitHub forwards clones and links from the old address, but
   not web links to single issues.
+- **tjs-lang 0.14.2 -> 0.14.11 and tosijs-schema 1.14.0 -> 1.16.2** (#4897, #5840).
+  Several of these are security releases for hosts that run other people's
+  programs: a schema, a string search or a regex could hold the process far past
+  its fuel and deadline. Here only an installed procedure reaches the VM.
+  - Checks in the VM and in `/gen` look at every item of a long list; they
+    looked at a sample. Writes already checked every item.
+  - Our own test procedures cost the same fuel, to within 0.003. One that
+    searches long text, or filters long lists, costs more: run its tests again.
+  - `/run` still answers 400 to a body that isn't what the procedure takes. It
+    knew one by its zero fuel, which is no longer zero.
 - **For code that uses the library:** `UserRoles.userIds` is gone. Set
   `principal: { uid }` for who wrote, and `person` for whose rows they reach.
   The identity port's `tokenFor` is replaced by `pairDevice`.

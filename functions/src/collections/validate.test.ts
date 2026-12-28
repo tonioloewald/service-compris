@@ -73,13 +73,13 @@ describe('schema validation does not sample (strict)', () => {
   const withOneBadEntry = (length: number, badIndex: number) =>
     Array.from({ length }, (_, i) => (i === badIndex ? 42 : 'ok'))
 
-  test('sampling IS the upstream default — the reason the flag is needed', () => {
-    // Tripwire: if this starts failing, upstream made strict the default.
+  test('checking every item is the upstream default too (tosijs-schema 1.16)', () => {
+    // gen.ts passes no flag and relies on this. It sampled before 1.16.
     const ignore: ErrorHandler = () => undefined
     const missed = Array.from({ length: 200 }, (_, bad) =>
       schemaValidate(withOneBadEntry(200, bad), longArraySchema, ignore)
     ).filter(Boolean).length
-    expect(missed).toBeGreaterThan(0)
+    expect(missed).toBe(0)
   })
 
   test('strict catches a bad entry at EVERY position in a 200-element array', () => {

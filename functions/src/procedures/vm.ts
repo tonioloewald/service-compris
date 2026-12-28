@@ -106,6 +106,8 @@ export function compiledProcedure(source: string, kinds: string[]): Ast {
 export interface RunOutcome {
   result?: Record<string, unknown>
   error?: string
+  /** The input isn't what the procedure declares, so it never started. */
+  badInput?: true
   fuelUsed: number
 }
 
@@ -125,7 +127,14 @@ export async function runProcedure(
     quotas: PROCEDURE_QUOTAS,
   })
   // A failed run's `result` is a truthy error object: check `error` first.
-  if (run.error) return { error: run.error.message ?? String(run.error), fuelUsed: run.fuelUsed }
+  if (run.error) {
+    const error = run.error.message ?? String(run.error)
+    // `op` is the VM's own: an error the author raises carries its atom's name,
+    // whatever its message says (#4885). Fuel is no sign: checking the input
+    // costs some (tjs-lang 0.14.10).
+    const badInput = run.error.op === 'vm.run' && error.startsWith('Input validation failed')
+    return { error, ...(badInput ? { badInput } : {}), fuelUsed: run.fuelUsed }
+  }
   const result = run.result
   if (result === null || typeof result !== 'object' || Array.isArray(result)) {
     return { error: 'a procedure returns an object', fuelUsed: run.fuelUsed }
