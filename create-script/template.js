@@ -1,5 +1,5 @@
 /**
- * Turn a fresh clone of tosijs-platform into the start of someone else's
+ * Turn a fresh clone of service-compris into the start of someone else's
  * project. What they make is theirs, so nothing in it should read as ours:
  *
  * - our logos go (LICENSE-LOGOS lists them; a test keeps this list in step
@@ -57,7 +57,7 @@ const SEED_IMAGE = /<p><img src="\/stored\/blog\/(?:tosi-favicon|react-tosijs)\.
 
 const readme = (projectName) => `# ${projectName}
 
-A site built on [tosijs-platform](https://github.com/tonioloewald/tosijs-platform):
+A site built on [service-compris](https://github.com/tonioloewald/service-compris):
 [tosijs](https://github.com/tonioloewald/tosijs) in the browser, Firebase behind it.
 
 ## Commands
@@ -75,7 +75,7 @@ with your own.
 
 ## Licence
 
-The tosijs-platform code this project started from is Apache-2.0
+The service-compris code this project started from is Apache-2.0
 (\`LICENSE-tosijs-platform\`): keep that file with it. What you add is yours, to license as you
 choose.
 `
@@ -106,7 +106,7 @@ export function makeItTheirs(projectPath, { projectName }) {
   const pkgPath = at('package.json')
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   for (const field of LIBRARY_FIELDS) delete pkg[field]
-  pkg.description = 'A tosijs-platform site'
+  pkg.description = 'A service-compris site'
   pkg.private = true
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
 

@@ -1,10 +1,10 @@
-# Contributing to tosijs-platform
+# Contributing to service-compris
 
 PRs and issues are welcome!
 
 ## Issues
 
-Found a bug or have a feature request? [Open an issue](https://github.com/tonioloewald/tosijs-platform/issues).
+Found a bug or have a feature request? [Open an issue](https://github.com/tonioloewald/service-compris/issues).
 
 ## Pull Requests
 
@@ -18,8 +18,8 @@ Found a bug or have a feature request? [Open an issue](https://github.com/toniol
 ## Development Setup
 
 ```bash
-git clone https://github.com/tonioloewald/tosijs-platform.git
-cd tosijs-platform
+git clone https://github.com/tonioloewald/service-compris.git
+cd service-compris
 bun install
 cd functions && bun install
 ```

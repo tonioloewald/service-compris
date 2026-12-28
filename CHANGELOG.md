@@ -64,6 +64,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   an empty body can be edited, and opening its link shows it, not the latest post.
 - **Tables in blog posts** have room around their cells, shaded alternate rows
   and a coloured header, in light and dark. A wide one scrolls by itself.
+- **The GitHub repo is `tonioloewald/service-compris`** (#2926); it was
+  `tosijs-platform`. GitHub forwards clones and links from the old address, but
+  not web links to single issues.
 - **For code that uses the library:** `UserRoles.userIds` is gone. Set
   `principal: { uid }` for who wrote, and `person` for whose rows they reach.
   The identity port's `tokenFor` is replaced by `pairDevice`.

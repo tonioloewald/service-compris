@@ -31,7 +31,7 @@
     "imageUrl": "/logo.png",
     "icon": "info",
     "navSort": "z",
-    "source": "# About this site\n\nThis site was created using [tosijs-platform](https://github.com/tonioloewald/tosijs-platform), a modern web application framework built with TypeScript and Firebase.\n\n<tosi-esm module=\"example\" method=\"render\" pass-reference></tosi-esm>",
+    "source": "# About this site\n\nThis site was created using [service-compris](https://github.com/tonioloewald/service-compris), a modern web application framework built with TypeScript and Firebase.\n\n<tosi-esm module=\"example\" method=\"render\" pass-reference></tosi-esm>",
     "tags": ["public", "visible"],
     "type": "website"
   },

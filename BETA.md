@@ -19,8 +19,8 @@ them on a throwaway host provisioned with `--test-password-signin`). Read
 ## 1. Stand up a host
 
 ```bash
-git clone https://github.com/tonioloewald/tosijs-platform
-cd tosijs-platform && bun install
+git clone https://github.com/tonioloewald/service-compris
+cd service-compris && bun install
 
 # Dry run first — it changes nothing and reports exactly what it would do.
 bun scripts/provision-sandbox.js --alias mine --project <id> --profile platform
@@ -1333,4 +1333,4 @@ something your design needs, **that is the bug** — say so rather than bending
 virta to fit it. A format weakness discovered now is a comment on an issue; the
 same weakness discovered after adoption is a migration.
 
-Issues: https://github.com/tonioloewald/tosijs-platform/issues
+Issues: https://github.com/tonioloewald/service-compris/issues

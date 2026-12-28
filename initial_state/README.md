@@ -1,7 +1,7 @@
 # Initial State
 
 This directory contains seed data for initializing Firestore, Storage, and Auth emulators,
-as well as for bootstrapping new tosijs-platform projects.
+as well as for bootstrapping new service-compris projects.
 
 ## Directory Structure
 

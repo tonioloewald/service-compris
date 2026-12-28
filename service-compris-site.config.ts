@@ -30,12 +30,12 @@ export default defineSiteConfig({
 
   projectLinks: {
     tosijs: 'https://tosijs.net',
-    github: 'https://github.com/tonioloewald/tosijs-platform',
+    github: 'https://github.com/tonioloewald/service-compris',
   },
   navbarLinks: [
     { href: 'https://tosijs.net', label: 'tosijs', icon: 'tosi' },
     { href: 'https://ui.tosijs.net', label: 'tosijs-ui', icon: 'tosi' },
-    { href: 'https://github.com/tonioloewald/tosijs-platform', label: 'github', icon: 'github' },
+    { href: 'https://github.com/tonioloewald/service-compris', label: 'github', icon: 'github' },
     { href: 'https://www.npmjs.com/package/service-compris', label: 'npmjs', icon: 'npm' },
   ],
 

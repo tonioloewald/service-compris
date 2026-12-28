@@ -4,7 +4,7 @@
 > where it differs from [BETA.md](https://service-compris.tosijs.net/BETA) or
 > [llms.txt](https://service-compris.tosijs.net/llms.txt), those are right.
 
-tosijs-platform uses [tosijs-schema](https://www.npmjs.com/package/tosijs-schema) for schema-first type definitions and validation throughout the stack.
+service-compris uses [tosijs-schema](https://www.npmjs.com/package/tosijs-schema) for schema-first type definitions and validation throughout the stack.
 
 ## Overview
 

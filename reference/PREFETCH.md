@@ -4,7 +4,7 @@
 > where it differs from [BETA.md](https://service-compris.tosijs.net/BETA) or
 > [llms.txt](https://service-compris.tosijs.net/llms.txt), those are right.
 
-tosijs-platform provides server-side prefetching for fast initial loads and SEO-friendly content.
+service-compris provides server-side prefetching for fast initial loads and SEO-friendly content.
 
 ## How It Works
 
@@ -18,7 +18,7 @@ Traditional SPAs have SEO challenges:
 
 ### The Solution
 
-tosijs-platform uses Cloud Functions to:
+service-compris uses Cloud Functions to:
 1. Intercept all HTTP requests
 2. Fetch data from Firestore server-side
 3. Inject data and meta tags into HTML

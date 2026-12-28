@@ -1,6 +1,6 @@
 # Client inventory — what leaves this repo, and where it goes
 
-**Board:** tosijs-platform #1164 (feeds #1282, then Phase 2 #1261 and Phase 3 #1262).
+**Board:** service-compris #1164 (feeds #1282, then Phase 2 #1261 and Phase 3 #1262).
 **Date:** 2026-09-26. **Basis:** a read of every client file, checked against the tosijs-ui
 checkout (1.15.5); the surprising claims below were spot-verified by hand.
 

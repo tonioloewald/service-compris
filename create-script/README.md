@@ -18,7 +18,7 @@ npx create-tosijs-platform-app my-awesome-site
 The CLI will:
 1. Check prerequisites (Bun, Firebase CLI, Firebase login, gcloud signed in)
 2. Ask for your Firebase project ID and admin email*
-3. Clone the tosijs-platform template
+3. Clone the service-compris template
 4. Configure Firebase settings automatically
 5. Install dependencies
 6. Generate TLS certificates for local HTTPS development
@@ -66,8 +66,8 @@ firebase functions:secrets:set chatgpt-api-key
 
 ## Links
 
-- [tosijs-platform template](https://github.com/tonioloewald/tosijs-platform)
-- [Report issues](https://github.com/tonioloewald/tosijs-platform/issues)
+- [service-compris template](https://github.com/tonioloewald/service-compris)
+- [Report issues](https://github.com/tonioloewald/service-compris/issues)
 
 ## What your project gets
 

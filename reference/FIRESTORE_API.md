@@ -6,7 +6,7 @@
 > `blog:page`, declared in `manifests/blog.json` (D28). Examples on this page that say
 > `post` or `page` predate that; read them as `blog:post` and `blog:page`.
 
-tosijs-platform provides a secure REST API for Firestore access through Cloud Functions. This approach keeps your client bundle small and centralizes security logic on the server.
+service-compris provides a secure REST API for Firestore access through Cloud Functions. This approach keeps your client bundle small and centralizes security logic on the server.
 
 ## Why REST Instead of Firestore SDK?
 
@@ -16,7 +16,7 @@ tosijs-platform provides a secure REST API for Firestore access through Cloud Fu
 - ❌ Limited validation capabilities
 - ❌ Hard to implement field-level permissions
 
-**tosijs-platform Approach (REST API via Cloud Functions):**
+**service-compris Approach (REST API via Cloud Functions):**
 - ✅ Tiny client code (just fetch calls)
 - ✅ Server-side validation and transformation
 - ✅ Fine-grained access control (role-based, field-level)

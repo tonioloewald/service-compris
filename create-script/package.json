@@ -22,12 +22,12 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tonioloewald/tosijs-platform.git"
+    "url": "git+https://github.com/tonioloewald/service-compris.git"
   },
   "bugs": {
-    "url": "https://github.com/tonioloewald/tosijs-platform/issues"
+    "url": "https://github.com/tonioloewald/service-compris/issues"
   },
-  "homepage": "https://github.com/tonioloewald/tosijs-platform#readme",
+  "homepage": "https://github.com/tonioloewald/service-compris#readme",
   "engines": {
     "node": ">=18.0.0"
   }

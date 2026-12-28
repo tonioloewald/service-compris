@@ -19,7 +19,7 @@ export const REVIEW_REFERENCES: Array<[string, string]> = [
   ['Stored procedures and the App Store capability (BETA.md §5e)', 'https://service-compris.tosijs.net/BETA'],
   ['D30: a procedure runs with its declared, approved capabilities', 'https://service-compris.tosijs.net/DECISIONS'],
   ['The ajs language', 'https://tjs.tosijs.net'],
-  ['The platform source (tosijs-platform)', 'https://github.com/tonioloewald/tosijs-platform'],
+  ['The platform source (tosijs-platform)', 'https://github.com/tonioloewald/service-compris'],
 ]
 
 /** A fence that `content` cannot close: one backtick longer than its longest run, and at least three. */

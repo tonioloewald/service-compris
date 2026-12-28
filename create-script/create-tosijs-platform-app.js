@@ -267,7 +267,7 @@ async function ensureBlazePlan(projectId) {
   if (!hasBlaze) {
     console.log('\n❌ Blaze plan required but not detected.')
     console.log(
-      '\ntosijs-platform uses Cloud Functions, which require the Blaze (pay-as-you-go) plan.'
+      '\nservice-compris uses Cloud Functions, which require the Blaze (pay-as-you-go) plan.'
     )
     console.log('\n💡 Blaze includes generous FREE tier:')
     console.log('   • 2M function invocations/month')
@@ -522,7 +522,7 @@ function getWebAppConfig(projectId, appId) {
 // ============================================================================
 
 async function main() {
-  console.log('\n🚀 Create tosijs-platform App\n')
+  console.log('\n🚀 Create service-compris App\n')
   console.log('━'.repeat(50))
 
   // Check command line args
@@ -536,7 +536,7 @@ async function main() {
   const projectName = process.argv[2]
   const currentPath = process.cwd()
   const projectPath = path.join(currentPath, projectName)
-  const gitRepo = 'https://github.com/tonioloewald/tosijs-platform.git'
+  const gitRepo = 'https://github.com/tonioloewald/service-compris.git'
 
   // Check if directory already exists
   if (fs.existsSync(projectPath)) {
@@ -683,7 +683,7 @@ ${measurementLine}}
     if (appConfig) {
       appConfig.title = projectName
       appConfig.subtitle = `Welcome to ${projectName}`
-      appConfig.description = `A tosijs-platform site`
+      appConfig.description = `A service-compris site`
       appConfig.host = `${projectId}.web.app`
     }
     fs.writeFileSync(configJsonPath, JSON.stringify(configData, null, 2))
@@ -695,9 +695,9 @@ ${measurementLine}}
   <head>
     <meta charset="utf-8" />
     <title>${projectName}</title>
-    <meta name="description" content="A tosijs-platform site" />
+    <meta name="description" content="A service-compris site" />
     <meta property="og:title" content="${projectName}" />
-    <meta property="og:description" content="A tosijs-platform site" />
+    <meta property="og:description" content="A service-compris site" />
     <meta property="og:image" content="/logo.png" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -885,7 +885,7 @@ bun deploy-hosting     # Deploy hosting only
 
 ## Resources
 
-- Documentation: https://github.com/tonioloewald/tosijs-platform
+- Documentation: https://github.com/tonioloewald/service-compris
 - tosijs: https://tosijs.net
 - tosijs-ui: https://ui.tosijs.net
 `

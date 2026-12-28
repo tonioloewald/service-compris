@@ -1,4 +1,4 @@
-# tosijs-platform
+# service-compris
 
 ## The Problem
 
@@ -8,7 +8,7 @@ In the 90s, Visual Basic and Delphi let you build an app in a few hours. REALbas
 
 Then Node.js became the "standard stack" and standing up "hello world" became a nightmare of tooling, configuration, and dependencies. Platforms like Heroku helped, but we're still miles behind where we were with WordPress - let alone RAD tools from the 90s.
 
-**tosijs-platform brings back that simplicity** - but with a modern stack.
+**service-compris brings back that simplicity** - but with a modern stack.
 
 ## The Solution
 
@@ -22,7 +22,7 @@ Then Node.js became the "standard stack" and standing up "hello world" became a 
 
 The database is configured. Permissions are set up. Authentication works. You can use it as-is, or customize it *without ever deploying code* - using the `/esm` endpoint and `<tosi-esm>` component to load and run modules dynamically.
 
-**tosijs-platform** is built on [tosijs](https://tosijs.net), which distills 30 years of UI development lessons into one small library. It eliminates the need for most state management and binding code (typically 75%+ of a React app) through automatic binding conventions - patterns that made 90s RAD tools even more productive - while keeping your business logic free of framework dependencies.
+**service-compris** is built on [tosijs](https://tosijs.net), which distills 30 years of UI development lessons into one small library. It eliminates the need for most state management and binding code (typically 75%+ of a React app) through automatic binding conventions - patterns that made 90s RAD tools even more productive - while keeping your business logic free of framework dependencies.
 
 ## What You Get
 
@@ -50,9 +50,9 @@ Then follow the printed instructions to deploy!
 
 ## Architecture: TypeScript Access Control
 
-**tosijs-platform** uses a fundamentally different security model than typical Firebase apps:
+**service-compris** uses a fundamentally different security model than typical Firebase apps:
 
-| Traditional Firebase | tosijs-platform |
+| Traditional Firebase | service-compris |
 |---------------------|-----------------|
 | Security rules in Google's DSL | Access control in TypeScript |
 | Limited to document/collection level | **Field-level granularity** |
@@ -134,7 +134,7 @@ See [Firestore REST API & Security](reference/FIRESTORE_API.md) for complete doc
 
 ## Why Blaze Plan is Required
 
-tosijs-platform uses **Cloud Functions** to provide a secure REST API for Firestore access. This approach:
+service-compris uses **Cloud Functions** to provide a secure REST API for Firestore access. This approach:
 - ✅ **Minimizes client bundle size** (no Firestore SDK in browser)
 - ✅ **Centralized security** (validation and access control on server)
 - ✅ **Fine-grained permissions** (role-based access, field-level filtering)
@@ -163,7 +163,7 @@ Most small-to-medium sites stay **completely free** within these limits. You onl
 
 3. **Firebase Project with Blaze Plan** - Create at [console.firebase.google.com](https://console.firebase.google.com)
    - **REQUIRED: Blaze plan** (pay-as-you-go)
-   - tosijs-platform uses Cloud Functions for secure REST API access
+   - service-compris uses Cloud Functions for secure REST API access
    - Free tier does NOT support Cloud Functions - the platform will not work without Blaze
    - Blaze includes generous free tier: 2M function invocations/month, 5GB storage
    - Most small sites stay within free limits
@@ -251,7 +251,7 @@ Visit **https://localhost:8020** and sign in with your admin email.
 
 #### Why HTTPS for Local Development?
 
-Unlike typical Firebase setups that use HTTP emulators, tosijs-platform uses a custom HTTPS dev server that connects directly to your production Firebase backend. This approach:
+Unlike typical Firebase setups that use HTTP emulators, service-compris uses a custom HTTPS dev server that connects directly to your production Firebase backend. This approach:
 
 - **Simplifies development** - no emulator setup or management
 - **Matches production** - test against real data and auth
@@ -532,7 +532,7 @@ firebase login
 
 ## Contributing
 
-Issues and PRs welcome at [github.com/tonioloewald/tosijs-platform](https://github.com/tonioloewald/tosijs-platform)
+Issues and PRs welcome at [github.com/tonioloewald/service-compris](https://github.com/tonioloewald/service-compris)
 
 ## Licence
 

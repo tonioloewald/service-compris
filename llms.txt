@@ -230,4 +230,4 @@ one. If it cannot express something your design needs, **that is the bug** — s
 rather than bending your design around it. A weakness found now is an issue comment;
 the same weakness after adoption is a migration.
 
-Issues: https://github.com/tonioloewald/tosijs-platform/issues
+Issues: https://github.com/tonioloewald/service-compris/issues

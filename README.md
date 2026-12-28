@@ -1,6 +1,6 @@
 <!--{"title": "service-compris", "pin": "top", "order": 0, "headTitle": "service-compris: a host from a JSON manifest", "description": "A JSON manifest becomes collections, schemas and access rules on a running host: Firebase, or one Bun process on SQLite."}-->
 
-# <img src="https://raw.githubusercontent.com/tonioloewald/tosijs-platform/main/assets/service-compris.png" width="48" height="48" alt="" align="top"> service-compris
+# <img src="https://raw.githubusercontent.com/tonioloewald/service-compris/main/assets/service-compris.png" width="48" height="48" alt="" align="top"> service-compris
 
 *Service compris* — service included. Also, **understood**, which is the reading that matters: this
 is the part of a backend that **decides** things, small enough to read and pure enough to test
@@ -135,8 +135,8 @@ comes back as the rejection reason `forbidden`.
 ## Design
 
 The reasoning behind this is written down rather than folklore — see [`DECISIONS.md`](https://service-compris.tosijs.net/DECISIONS),
-a dated, append-only ledger, including the mistakes and retractions. [`PLATFORM.md`](https://github.com/tonioloewald/tosijs-platform/blob/main/PLATFORM.md) is
-the wider vision this is the first piece of, and [`SOVEREIGN.md`](https://github.com/tonioloewald/tosijs-platform/blob/main/SOVEREIGN.md) is what it would take
+a dated, append-only ledger, including the mistakes and retractions. [`PLATFORM.md`](https://github.com/tonioloewald/service-compris/blob/main/PLATFORM.md) is
+the wider vision this is the first piece of, and [`SOVEREIGN.md`](https://github.com/tonioloewald/service-compris/blob/main/SOVEREIGN.md) is what it would take
 to run the whole thing on a commodity server.
 
 This repository also runs [loewald.com](https://loewald.com), which is where the code gets its

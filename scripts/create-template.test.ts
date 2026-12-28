@@ -71,7 +71,9 @@ test('package.json is a private site, not the library', () => {
 test('the README is theirs, and the platform licence stays with its code under its own name', () => {
   const readme = readFileSync(join(project, 'README.md'), 'utf8')
   expect(readme).toStartWith('# my-site\n')
-  expect(readme).not.toContain('service-compris')
+  // It says what the site is built on, and carries nothing of our own README.
+  expect(readme).toContain('A site built on [service-compris]')
+  expect(readme).not.toContain('npm install service-compris')
   expect(existsSync(join(project, 'LICENSE'))).toBe(false)
   expect(readFileSync(join(project, 'LICENSE-tosijs-platform'), 'utf8')).toContain('Apache License')
   expect(existsSync(join(project, 'LICENSE-CONTENT'))).toBe(false)

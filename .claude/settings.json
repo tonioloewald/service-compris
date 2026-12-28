@@ -12,7 +12,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "virta brief tosijs-platform"
+            "command": "virta brief service-compris"
           }
         ]
       }
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "virta brief tosijs-platform --changes"
+            "command": "virta brief service-compris --changes"
           }
         ]
       }
