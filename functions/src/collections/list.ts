@@ -9,7 +9,7 @@
  */
 
 import { fieldAndValue, type Store, type QueryOptions } from './store'
-import { collectionPath, type CollectionMap } from './access'
+import { collectionPath, isRefusal, type CollectionMap } from './access'
 
 /** Hard bound on how many documents a filtered list will scan (see `listRecords`). */
 export const MAX_FILTER_SCAN = 2000
@@ -65,9 +65,14 @@ export async function resolveListPath(
   return new Error(`bad path ${path}`)
 }
 
+const ORDER = /^(\w+)(\(asc\)|\(desc\))?$/
+
+/** The field an order names, or nothing for one that is ignored. */
+export const orderField = (order: string): string | undefined => ORDER.exec(order)?.[1]
+
 /** `field` / `field(asc)` / `field(desc)` → a store order; anything else is unordered (id order). */
 export function listOrder(order: string): string {
-  const [, field, direction] = order.match(/^(\w+)(\(asc\)|\(desc\))?$/) || []
+  const [, field, direction] = order.match(ORDER) || []
   return field ? `${field} ${direction === '(desc)' ? 'desc' : 'asc'}` : '~'
 }
 
@@ -165,8 +170,8 @@ export async function listRecords(
     scanned += page.length
     for (const doc of page) {
       const result = await filter(toRecord(doc))
-      if (!(result instanceof Error)) {
-        kept.push(result)
+      if (!isRefusal(result)) {
+        kept.push(result as Record<string, unknown>)
         if (kept.length === limit) break pages
       }
     }

@@ -26,6 +26,7 @@ import {
   collectionPath,
   documentPath,
   getMethodAccess,
+  isRefusal,
   getWriteAccess,
   REST_METHOD,
   ALL,
@@ -38,6 +39,7 @@ import {
   type WriteMethod,
 } from './collections/write-pipeline'
 import { dataStore, storeFor, onDataStoreChange } from './datastore'
+import type { StoredDoc } from './collections/store'
 export { storeFor }
 import {
   denyOpaquely,
@@ -188,7 +190,7 @@ export const getDoc = async (
       // A copy, with the document's address, which a rule naming `_id` reads (#4790).
       const filtered = await access({ ...data, _path }, userRoles)
       // A filter refuses with an Error or with nothing (as joinAccess reads it).
-      if (filtered instanceof Error || filtered == null) {
+      if (isRefusal(filtered)) {
         return opaqueError(userRoles, filtered instanceof Error ? filtered.message : 'refused', 403)
       }
       data = { ...filtered, _path }
@@ -323,7 +325,7 @@ const answerDoc = async (
           // A refusal is a refusal. Spreading it answered 200 with just
           // `{_path}` (an Error has no enumerable fields), so a document the
           // caller may not see was confirmed to exist (#4449).
-          if (filtered instanceof Error || filtered == null) {
+          if (isRefusal(filtered)) {
             denyOpaquely(res, userRoles)
             return
           }
@@ -340,9 +342,11 @@ const answerDoc = async (
 
     case 'DELETE': {
       // With a restricted grant, only a row the caller could see may go.
-      const mayDelete =
-        doc.exists &&
-        (access === ALL || (guards?.some((g) => g.visible({ ...(doc.data ?? {}), _path: canonicalPath }, userRoles)) ?? false))
+      const deletable = (row: StoredDoc) =>
+        row.exists &&
+        (access === ALL || (guards?.some((g) => g.visible({ ...(row.data ?? {}), _path: canonicalPath }, userRoles)) ?? false))
+      const mayDelete = deletable(doc)
+      const denied = () => denyOpaquely(res, userRoles, { status: 403, error: 'missing', message: 'no such document' })
       if (mayDelete && config.blob) {
         // Deleting the metadata alone would orphan the file's bytes (#1136).
         fail(res, 403, 'refused', 'files in a storage area are deleted through /blob')
@@ -363,8 +367,25 @@ const answerDoc = async (
         )
       } else if (mayDelete) {
         try {
-          const deleted = doc.data as Record<string, unknown>
-          await store.delete(canonicalPath)
+          // Under a restricted grant the row is judged again as it is deleted,
+          // for the reason a guarded write commits in a transaction (below): it
+          // can change hands after the read above (0.5.0 review).
+          let deleted = doc.data as Record<string, unknown>
+          if (guards) {
+            const now = await store.transaction(async (tx) => {
+              const row = await tx.get(canonicalPath)
+              if (!deletable(row)) return undefined
+              tx.delete(canonicalPath)
+              return row.data as Record<string, unknown>
+            })
+            if (!now) {
+              denied()
+              return
+            }
+            deleted = now
+          } else {
+            await store.delete(canonicalPath)
+          }
           // A delete mutates the collection exactly as a write does, so it must
           // invalidate the same caches. Omitting this was the original bug's twin:
           // edits were fixed while deleting a post still served it for up to 24h.
@@ -383,7 +404,7 @@ const answerDoc = async (
       } else {
         // Opaque unless the caller is trusted (D35); the path is not echoed
         // back either way.
-        denyOpaquely(res, userRoles, { status: 403, error: 'missing', message: 'no such document' })
+        denied()
       }
       break
     }

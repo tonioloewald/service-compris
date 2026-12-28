@@ -114,6 +114,6 @@ CSP is replaced by Hosting's, which is why the rule lives in `firebase.json`.
 
 ## See Also
 
-- [functions/src/stored.ts](../functions/src/stored.ts) - Endpoint implementation
-- [functions/shared/mime-types.ts](../functions/shared/mime-types.ts) - MIME type utilities
-- [src/asset-manager.ts](../src/asset-manager.ts) - Asset manager component
+- [functions/src/stored.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/stored.ts) - Endpoint implementation
+- [functions/shared/mime-types.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/shared/mime-types.ts) - MIME type utilities
+- [src/asset-manager.ts](https://github.com/tonioloewald/service-compris/blob/main/src/asset-manager.ts) - Asset manager component

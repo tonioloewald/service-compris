@@ -203,6 +203,6 @@ import type { Module } from '../functions/shared/module'
 
 ## See Also
 
-- [functions/src/module.ts](../functions/src/module.ts) - Module collection configuration
-- [functions/src/esm.ts](../functions/src/esm.ts) - ESM endpoint implementation
-- [src/tosi-esm.ts](../src/tosi-esm.ts) - Client component
+- [functions/src/module.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/collections/module.ts) - Module collection configuration
+- [functions/src/esm.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/esm.ts) - ESM endpoint implementation
+- [src/tosi-esm.ts](https://github.com/tonioloewald/service-compris/blob/main/src/tosi-esm.ts) - Client component

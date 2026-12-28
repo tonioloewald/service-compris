@@ -34,6 +34,7 @@
 import {
   ALL,
   getMethodAccess,
+  isRefusal,
   type CollectionConfig,
   type CollectionMap,
   type REST_METHOD,
@@ -223,7 +224,7 @@ export async function decideRead(
     // `_id` means the same for the file as for its listing (#4888).
     const at = typeof meta.path === 'string' ? { _path: `${area}/${blobDocId(meta.path)}` } : {}
     const row = await access({ ...meta, ...at }, userRoles)
-    if (!(row instanceof Error)) {
+    if (!isRefusal(row)) {
       return { status: 'signed', ttlSeconds: SIGNED_TTL_SECONDS }
     }
   }

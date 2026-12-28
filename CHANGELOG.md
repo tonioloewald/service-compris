@@ -81,6 +81,17 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - A call straight to the `prefetch` function was a 500; it is a page now.
   - `bun run deploy` checks that Hosting drops a visitor's own `X-Forwarded`
     headers, since a page is cached for everyone on Hosting's word.
+- **What a restricted grant hides stays hidden** (#4794, from the 0.5.0 review):
+  - **`/docs?o=` refuses a field the caller's grant hides** (`project`, or a map
+    of fields), with `400`: the order told how the hidden values compare. The
+    platform's own `_created`, `_modified` and `_seq` still order any list.
+    **Action:** a client that orders a projected list by a hidden field must
+    pick one it can see. No manifest shipped here has such a list.
+  - **A `DELETE` under a restricted write grant** judges the row again as it
+    deletes it. One that changed hands while the request was in flight went anyway.
+  - **An access filter grants only by returning the row.** One that returned
+    nothing was taken for a grant by `/blob` and `/docs`. A manifest can't
+    compile to one; a config written in TypeScript could.
 - **A host says which version it runs** (#4452). `GET /hello` answers the release
   line (`api`) and the manifest formats it installs, and the exact `release` to
   a signed-in caller. BETA.md section 1b: how to pin a version, try one, and go

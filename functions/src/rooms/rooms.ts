@@ -213,12 +213,6 @@ export async function closeRoom(uid: string, id: unknown, deps = DEFAULT_DEPS): 
 }
 
 /**
- * Delete rooms that have expired, up to `limit` at a time, closing any
- * connection still in them; returns how many went. Rooms are otherwise only
- * swept when their creator makes another, and a guest (adapters/local/
- * guest-identity.ts) may never come back.
- */
-/**
  * Every expired room, in batches, until a batch comes back short. One batch an
  * hour removed at most 500 while rooms could be made faster than that (0.4.0
  * review S2).
@@ -232,6 +226,12 @@ export async function sweepAllExpiredRooms(deps = DEFAULT_DEPS, batch = 500): Pr
   }
 }
 
+/**
+ * Delete rooms that have expired, up to `limit` at a time, closing any
+ * connection still in them; returns how many went. Rooms are otherwise only
+ * swept when their creator makes another, and a guest (adapters/local/
+ * guest-identity.ts) may never come back.
+ */
 export async function sweepExpiredRooms(deps = DEFAULT_DEPS, limit = 500): Promise<number> {
   // Strictly before a millisecond from now: expired as isOpen counts it.
   const now = new Date(deps.now() + 1).toISOString()

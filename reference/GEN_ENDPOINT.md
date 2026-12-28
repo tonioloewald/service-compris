@@ -136,5 +136,5 @@ console.log(result.text)
 
 ## See Also
 
-- [functions/src/gen.ts](../functions/src/gen.ts) - Endpoint implementation
+- [functions/src/gen.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/gen.ts) - Endpoint implementation
 - [CLOUD_FUNCTIONS.md](./CLOUD_FUNCTIONS.md) - Guide to implementing Cloud Functions with secrets

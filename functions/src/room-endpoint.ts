@@ -33,16 +33,27 @@ export const ROOM_CREATIONS_PER_HOUR = 20
 
 export function creationCounter(max = ROOM_CREATIONS_PER_HOUR, windowMs = 3600_000, now: () => number = Date.now) {
   const seen = new Map<string, { count: number; since: number }>()
+  const over = (e: { since: number }, t: number) => t - e.since >= windowMs
+  // Now and then, not at each room: a walk of every address per room made a
+  // flood of addresses cost the square of its size (0.5.0 review).
+  const sweepEveryMs = Math.min(windowMs, 60_000)
+  let swept = now()
   return {
     /** Counts one creation; the seconds until the window ends when over, else 0. */
     take(address: string): number {
       const t = now()
-      for (const [key, e] of seen) if (t - e.since >= windowMs) seen.delete(key)
-      const entry = seen.get(address) ?? { count: 0, since: t }
+      if (t - swept >= sweepEveryMs) {
+        swept = t
+        for (const [key, e] of seen) if (over(e, t)) seen.delete(key)
+      }
+      const known = seen.get(address)
+      const entry = known && !over(known, t) ? known : { count: 0, since: t }
       entry.count++
       seen.set(address, entry)
       return entry.count > max ? Math.max(1, Math.ceil((entry.since + windowMs - t) / 1000)) : 0
     },
+    /** How many addresses are held. */
+    size: () => seen.size,
   }
 }
 

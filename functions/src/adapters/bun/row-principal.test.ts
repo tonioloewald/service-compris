@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { serveLocal, type LocalHost } from './serve'
-import { dataStore } from '../../datastore'
+import { dataStore, setDataStoreProvider, type DataStoreProvider } from '../../datastore'
 import { grantRole } from '../../role-fixture.suite'
 import { ensurePerson } from '../../persons'
 import { devToken } from '../local/identity'
@@ -193,6 +193,82 @@ describe('row visibility relative to the caller (#4449)', () => {
     expect(owners(await list(bob, '?p=ll:library'))).toEqual([P.bob])
     expect(await list(null, '?p=ll:library')).toEqual([])
     expect(owners(await list(dev, '?p=ll:library'))).toEqual([P.ada, P.bob, P.cy].sort())
+  })
+
+  test('a list is not ordered by a field its grant hides: the order would tell how the hidden values compare (#4794)', async () => {
+    // An address of its own, so the tests after this keep their rate limit.
+    const get = (token: string | null, o: string) => call('docs', 'GET', token, `?p=ll:profile&o=${o}`, undefined, '198.51.100.94')
+    const people = [['a', 'Ann', 3], ['b', 'Ben', 1], ['c', 'Cat', 2]] as const
+    for (const [i, [id, name, salary]] of people.entries()) {
+      const stamp = `2026-01-0${i + 1}T00:00:00.000Z`
+      await dataStore.set(`ll:profile/${id}`, { owner: P.ada, name, salary, _created: stamp, _modified: stamp, _seq: i + 1 })
+    }
+    const names = async (token: string | null, o: string) =>
+      ((await (await get(token, o)).json()) as Array<{ name: string }>).map((r) => r.name)
+    // The grant shows `owner` and `name`.
+    expect(await names(ada, 'name(desc)')).toEqual(['Cat', 'Ben', 'Ann'])
+    // The platform's own stamps order any list.
+    expect(await names(ada, '_modified(desc)')).toEqual(['Cat', 'Ben', 'Ann'])
+    for (const o of ['_created', '_seq']) expect(await names(ada, o)).toEqual(['Ann', 'Ben', 'Cat'])
+    // Hidden, and not there at all: one answer, so neither is confirmed.
+    const asked = async (token: string | null, o: string) => {
+      const r = await get(token, o)
+      return [r.status, await r.json()]
+    }
+    const refused = await asked(ada, 'salary(desc)')
+    expect(refused).toEqual([400, expect.objectContaining({ error: 'bad-request' })])
+    expect(await asked(ada, 'salary')).toEqual(refused)
+    expect(await asked(ada, 'nosuchfield')).toEqual(refused)
+    expect(JSON.stringify(refused)).not.toContain('salary')
+    // Asking for the field, or for fewer, changes nothing.
+    expect((await asked(ada, 'salary&f=name,salary'))[0]).toBe(400)
+    // A grant of ALL orders by anything, whatever fields it asks for.
+    expect(await names(dev, 'salary')).toEqual(['Ben', 'Cat', 'Ann'])
+    expect(await names(dev, 'salary&f=name')).toEqual(['Ben', 'Cat', 'Ann'])
+    for (const [id] of people) await dataStore.delete(`ll:profile/${id}`)
+  })
+
+  test('a row that changes hands while its delete is in flight is kept (#4794)', async () => {
+    const remove = (token: string) => call('doc', 'DELETE', token, '?p=ll:shelf/passed-on', undefined, '198.51.100.95')
+    await dataStore.set('ll:shelf/passed-on', { owner: P.ada })
+    const real = setDataStoreProvider(null)
+    let handedOver = false
+    // The endpoint reads the row, then the row goes to bob, then it deletes.
+    const racing: DataStoreProvider = {
+      ...real,
+      store: real.store,
+      computedBackend: (...args) => real.computedBackend(...args),
+      storeFor: (collections) => {
+        const store = real.storeFor(collections)
+        return new Proxy(store, {
+          get(s, k) {
+            if (k !== 'get') {
+              const v = Reflect.get(s, k)
+              return typeof v === 'function' ? v.bind(s) : v
+            }
+            return async (path: string) => {
+              const row = await s.get(path)
+              if (path === 'll:shelf/passed-on' && !handedOver) {
+                handedOver = true
+                await real.store.set(path, { owner: P.bob })
+              }
+              return row
+            }
+          },
+        })
+      },
+    }
+    setDataStoreProvider(racing)
+    try {
+      expect((await remove(ada)).status).toBe(404)
+    } finally {
+      setDataStoreProvider(real)
+    }
+    expect(handedOver).toBe(true)
+    expect((await dataStore.get('ll:shelf/passed-on')).data).toMatchObject({ owner: P.bob })
+    // Its owner now may.
+    expect((await remove(bob)).status).toBe(200)
+    expect((await dataStore.get('ll:shelf/passed-on')).exists).toBe(false)
   })
 
   test('a delta from since=0 is filtered the same way', async () => {

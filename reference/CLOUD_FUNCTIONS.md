@@ -189,7 +189,7 @@ From `functions/src/utilities.ts`:
 
 ## See Also
 
-- [functions/src/hello.ts](../functions/src/hello.ts) - Simple endpoint example
-- [functions/src/gen.ts](../functions/src/gen.ts) - Secrets example
-- [functions/src/stored.ts](../functions/src/stored.ts) - Storage access example
-- [FIRESTORE_API.md](./FIRESTORE_API.md) - Database access patterns
+- [functions/src/hello.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/hello.ts) - Simple endpoint example
+- [functions/src/gen.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/gen.ts) - Secrets example
+- [functions/src/stored.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/stored.ts) - Storage access example
+- [FIRESTORE_API.md](https://github.com/tonioloewald/service-compris/blob/main/reference/FIRESTORE_API.md) - Database access patterns

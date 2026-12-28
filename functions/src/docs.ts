@@ -33,13 +33,15 @@ import {
 import {
   collectionPath,
   getMethodAccess,
+  isRefusal,
+  mayOrderBy,
   getWriteAccess,
   ALL,
   type CollectionMap,
 } from './collections/access'
 import { collectionsFor } from './install/installed'
 import { dataStore, storeFor } from './datastore'
-import { listRecords, modifiedAfterQuery, sequencedDelta } from './collections/list'
+import { listRecords, modifiedAfterQuery, orderField, sequencedDelta } from './collections/list'
 import { Response } from 'express'
 import { validateWriteSet } from './collections/write-set'
 import { commitTransactionally } from './commit'
@@ -324,7 +326,7 @@ const answerDocs = async (
                 // The rule sees the row at its address, which a rule naming
                 // `_id` reads (#4790); the answer keeps the delta's own shape.
                 const seen = await access({ ...row, _path: `${collectionPath(path)}/${row._id}` }, userRoles)
-                if (seen instanceof Error || seen == null) return null
+                if (isRefusal(seen)) return null
                 const shown: Record<string, unknown> = { ...(seen as Record<string, unknown>) }
                 delete shown._path
                 // `_seq` is the delta's own bookkeeping, kept whatever is projected.
@@ -349,6 +351,13 @@ const answerDocs = async (
       fail(res, 400, 'bad-request', 'modifiedAfter lists a plain collection path, not a field=value filter')
       return
     }
+  }
+
+  const orderedBy = orderField(order)
+  if (access !== undefined && orderedBy && !mayOrderBy(access, orderedBy)) {
+    // The same for a field that isn't there: whether it exists isn't said.
+    fail(res, 400, 'bad-request', 'this list cannot be ordered by that field')
+    return
   }
 
   if (access === ALL) {

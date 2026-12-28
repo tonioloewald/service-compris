@@ -560,7 +560,7 @@ Run Lighthouse in Chrome DevTools:
 
 ## Further Reading
 
-- [functions/src/prefetch.ts](../functions/src/prefetch.ts) - Prefetch implementation
-- [src/prefetched.ts](../src/prefetched.ts) - Client-side helper
-- [FIRESTORE_API.md](./FIRESTORE_API.md) - REST API for data fetching
-- [BLOG_COMPONENT.md](./BLOG_COMPONENT.md) - Blog prefetch example
+- [functions/src/prefetch.ts](https://github.com/tonioloewald/service-compris/blob/main/functions/src/prefetch.ts) - Prefetch implementation
+- [src/prefetched.ts](https://github.com/tonioloewald/service-compris/blob/main/src/prefetched.ts) - Client-side helper
+- [FIRESTORE_API.md](https://github.com/tonioloewald/service-compris/blob/main/reference/FIRESTORE_API.md) - REST API for data fetching
+- [BLOG_COMPONENT.md](https://github.com/tonioloewald/service-compris/blob/main/reference/BLOG_COMPONENT.md) - Blog prefetch example

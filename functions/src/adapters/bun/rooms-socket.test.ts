@@ -11,7 +11,8 @@ import { join } from 'path'
 import { serveLocal, type LocalHost } from './serve'
 import { dataStore } from '../../datastore'
 import { devToken } from '../local/identity'
-import { CLOSE } from '../../rooms/relay'
+import { CLOSE, CONNECTION_CAPS } from '../../rooms/relay'
+import { WebSocket as WsClient } from 'ws'
 
 interface Client {
   ws: WebSocket
@@ -153,6 +154,29 @@ describe('rooms on the Bun host', () => {
 
     expect((await room('DELETE', ada, undefined, `?id=${made.id}`)).status).toBe(200)
     expect((await a.closed).code).toBe(CLOSE.revoked)
+  })
+
+  test("sockets waiting to join are counted per visitor's address, not all as one", async () => {
+    const waiting: WsClient[] = []
+    const connect = (from: string) =>
+      new Promise<WsClient>((ready, fail) => {
+        const ws = new WsClient(host.url.replace('http', 'ws') + '/rooms', { headers: { 'X-Forwarded-For': from } })
+        waiting.push(ws)
+        ws.on('error', fail)
+        ws.on('open', () => ready(ws))
+      })
+    try {
+      await Promise.all(Array.from({ length: CONNECTION_CAPS.pendingPerAddress }, () => connect('198.51.100.61')))
+      const refused = await connect('198.51.100.61')
+      expect(await new Promise((done) => refused.on('close', (code) => done(code)))).toBe(CLOSE.refused)
+      // Someone else gets in.
+      const other = await connect('198.51.100.62')
+      const joined = new Promise((done) => other.on('message', (m) => done(JSON.parse(String(m)).type)))
+      other.send(JSON.stringify({ type: 'join', room: 'match-1', token: ada }))
+      expect(await joined).toBe('joined')
+    } finally {
+      for (const ws of waiting) ws.terminate()
+    }
   })
 
   test('no socket anywhere but /rooms', async () => {

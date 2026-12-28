@@ -15,6 +15,7 @@ import { dataStore } from '../../datastore'
 import { grantRole } from '../../role-fixture.suite'
 import { devToken } from '../local/identity'
 import { installAsOperator } from '../../install/operator'
+import { setRoomRevoker } from '../../rooms/rooms'
 
 const FIREBASE_JSON = join(__dirname, '../../../../firebase.json')
 const BLOG_MANIFEST = JSON.parse(readFileSync(join(__dirname, '../../../../manifests/blog.json'), 'utf-8'))
@@ -26,9 +27,13 @@ test('dev identities are refused on anything but loopback', async () => {
 test('a port in use: refuses, and leaves nothing installed', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'serve-busy-'))
   const first = await serveLocal({ dataDir: join(dir, 'a'), port: 0 })
+  const before = () => undefined
+  const firsts = setRoomRevoker(before)
   try {
     const port = Number(new URL(first.url).port)
     await expect(serveLocal({ dataDir: join(dir, 'b'), port })).rejects.toThrow()
+    // Nor its room sockets: removing a member still reaches the host that runs.
+    expect(setRoomRevoker(firsts)).toBe(before)
     // The failed start uninstalled ITS datastore, so this one is gone too: nothing half-installed.
     await expect(dataStore.get('post/x')).rejects.toThrow('no datastore')
   } finally {

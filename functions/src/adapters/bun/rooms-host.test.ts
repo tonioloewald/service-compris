@@ -10,6 +10,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { serveRooms, type RoomsHost } from './rooms-host'
 import { ROOM_CREATIONS_PER_HOUR } from '../../room-endpoint'
+import { dataStore } from '../../datastore'
 
 const CLIENT = '198.51.100.7'
 
@@ -115,6 +116,19 @@ describe('the rooms host', () => {
     // It says when to come back, never what the limit is (D35, #5069).
     expect(Number(last?.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(await last?.json()).toEqual({ error: 'rate-limited', message: 'too many rooms made from here: try again later' })
+  })
+
+  test('starting sweeps every expired room, however many there are', async () => {
+    // One more than a batch: a host that swept once would leave it.
+    const expired = Array.from({ length: 501 }, (_, i) => `room/old-${i}`)
+    await dataStore.transaction(async (tx) => {
+      for (const p of expired) tx.set(p, { members: [], expires: '2026-01-01T00:00:00.000Z' })
+    })
+    await host.close()
+    host = await serveRooms({ dataDir: join(dir, 'data'), port: 0 })
+    const left = async () => (await dataStore.query('room', { lessThan: { field: 'expires', value: '2026-01-02' }, orderBy: 'expires asc', limit: 600 })).length
+    for (let i = 0; i < 100 && (await left()); i++) await new Promise((r) => setTimeout(r, 20))
+    expect(await left()).toBe(0)
   })
 
   test('CORS: a game on another origin may call it', async () => {

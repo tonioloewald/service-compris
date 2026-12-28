@@ -233,5 +233,5 @@ The Role Manager (`<role-manager>`) is a built-in admin tool for managing user r
 ## See Also
 
 - [tosijs-schema documentation](https://www.npmjs.com/package/tosijs-schema)
-- [Firestore REST API & Security](./FIRESTORE_API.md)
+- [Firestore REST API & Security](https://github.com/tonioloewald/service-compris/blob/main/reference/FIRESTORE_API.md)
 - [LLM Generation Endpoint](./GEN_ENDPOINT.md)

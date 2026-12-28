@@ -16,6 +16,7 @@
 
 import {
   getMethodAccess,
+  isRefusal,
   ALL,
   collectionPath,
   type CollectionMap,
@@ -58,7 +59,7 @@ export function makeStoreCapability(
     if (!access) return undefined // no access → invisible (opaque in the real endpoint)
     if (access === ALL) return row
     const out = await access(row, principal) // field-strain or row filter
-    return out instanceof Error || out == null ? undefined : (out as Row)
+    return isRefusal(out) ? undefined : (out as Row)
   }
 
   return {

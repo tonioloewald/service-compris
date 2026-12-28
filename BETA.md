@@ -743,8 +743,9 @@ signed-in caller. An unsigned caller gets one answer for every failure, the
 
 | | |
 |---|---|
-| `/docs?p=…` | `c` limit (default 10), `f` comma-separated fields, `o` order — `o=date(desc)` |
+| `/docs?p=…` | `c` limit (default 10), `f` comma-separated fields, `o` order — `o=date(desc)`. A list whose grant hides fields (`project`) can't be ordered by one of them: `400`, since the order would tell how the hidden values compare. (One that is `unique` or in `tagFields` can still be looked up by its value, below) |
 | `modifiedAfter` | `/docs?p=virta:task&modifiedAfter=2026-12-05T09:00:00Z`: documents edited after that time, newest first. A date alone, or a time with `Z` or `±hh:mm`; a bare time is refused, since it would be read in the server's zone |
+| lists with a rule | A list whose grant has `visible` reads about 2,000 documents at most in search of rows you may see, then answers with what it found, and does not say it stopped. To get everything from a bigger collection, give it `envelope.seq` and page it with `since=` (section 4b), which says when there is `more` |
 | `field=value` lookups | `/doc?p=virta:task/slug=ship-it` — only for fields in `unique` or `tagFields` |
 | sub-collections | `virta:task/abc/comment/xyz` works; declaring one in a manifest does not yet |
 | reserved fields | `_id`, `_collection`, `_path` are stripped from writes. `_created`, `_modified`, `_seq`, `_by` are endpoint-managed — stamped on the document and **hidden from your schema**, so `additionalProperties: false` works. You cannot set them. |

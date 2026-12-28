@@ -484,3 +484,11 @@ describe('the datastore is installed at the composition root (Phase 2)', () => {
     }
   })
 })
+
+test('only /blob commits without the access check: its own decision was already ALL (0.5.0 review)', () => {
+  const root = join(__dirname, '..')
+  const skipping = (readdirSync(root, { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.ts') && !/\.(test|suite|isolated)\.ts$/.test(f))
+    .filter((f) => /accessDecided: true/.test(src(f)))
+  expect(skipping).toEqual(['blob-endpoint.ts'])
+})

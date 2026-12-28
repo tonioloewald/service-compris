@@ -299,6 +299,41 @@ export interface CollectionMap {
   [key: string]: CollectionConfig
 }
 
+/**
+ * Did an access filter refuse this row? Only a row is a grant: an Error, or
+ * nothing, or any other value refuses.
+ *
+ * One answer for every caller of an access filter (0.5.0 review). They used to
+ * disagree: `/blob` and `/docs` took a filter that returned `undefined` (the
+ * header's own example does) for a grant, and `/doc` did not. A test reads the
+ * sources for a call that decides it another way.
+ */
+export const isRefusal = (result: unknown): boolean =>
+  result instanceof Error || result === null || typeof result !== 'object'
+
+/**
+ * On a grant function: the only fields it shows. Without it, the whole row.
+ * What a list may be ORDERED by depends on it (`mayOrderBy`).
+ */
+export const SHOWN_FIELDS = Symbol('shownFields')
+
+const shownBy = (grant: unknown): string[] | undefined =>
+  typeof grant === 'function' ? (grant as { [SHOWN_FIELDS]?: string[] })[SHOWN_FIELDS] : undefined
+
+/** Stamped by the platform, and orderable on any list: when, and in what sequence. */
+const ORDERABLE_STAMPS = ['_created', '_modified', '_seq']
+
+/**
+ * May this caller order a list by `field`? Not by one a grant they hold keeps
+ * from them: the order alone would tell them how the hidden values compare
+ * (0.5.0 review). With several grants, a row may be shown under any of them,
+ * so every one has to show the field.
+ */
+export const mayOrderBy = (access: typeof ALL | AccessFilterFunc | undefined, field: string): boolean => {
+  const shown = shownBy(access)
+  return !shown || shown.includes(field) || ORDERABLE_STAMPS.includes(field)
+}
+
 export const accessMap = {
   GET: 'read',
   POST: 'write',
@@ -408,13 +443,12 @@ export const joinAccess = (
   if (!funcs.length) return unionOfMaps()
 
   const fallback = unionOfMaps()
-  return async (data: any, userRoles?: any): Promise<any> => {
+  const joined = async (data: any, userRoles?: any): Promise<any> => {
     let lastError: unknown
     for (const fn of funcs) {
       const result = await fn(data, userRoles)
-      // A predicate signals denial with an Error (or nothing); anything else is
-      // a grant. First grant wins — they are ORed, so one suffices.
-      if (!(result instanceof Error) && result !== undefined) return result
+      // First grant wins — they are ORed, so one suffices.
+      if (!isRefusal(result)) return result
       lastError = result
     }
     if (fallback) {
@@ -428,7 +462,18 @@ export const joinAccess = (
       ? lastError
       : new Error('access denied')
   }
+  // What every grant here shows (see mayOrderBy). One that shows whole rows
+  // narrows nothing.
+  const limited = [...funcs.map(shownBy), fallback && shownFields(fallback)].filter(
+    (f): f is string[] => f !== undefined
+  )
+  if (!limited.length) return joined
+  return Object.assign(joined, {
+    [SHOWN_FIELDS]: limited.reduce((both, f) => both.filter((k) => f.includes(k))),
+  })
 }
+
+const shownFields = (map: FieldAccessMap): string[] => Object.keys(map).filter((k) => map[k] === ALL)
 
 /**
  * A RESTRICTED write grant (#4449): the caller may write a document only when
@@ -556,6 +601,9 @@ export const getMethodAccess = (
     return undefined
   }
 
+  // Before the request narrows it: asking for fewer fields hides nothing.
+  const shown = access !== null && typeof access === 'object' ? shownFields(access as FieldAccessMap) : undefined
+
   if (filterFields) {
     if (access === ALL) {
       access = filterFields.reduce((map, key) => {
@@ -577,7 +625,7 @@ export const getMethodAccess = (
 
   if (typeof access === 'object') {
     const _access = access as FieldAccessMap
-    return async (data: any): Promise<any> => {
+    const strain = async (data: any): Promise<any> => {
       const { _path } = data
       const filtered: { [key: string]: any } = { _path }
       for (const key of Object.keys(_access)) {
@@ -587,6 +635,7 @@ export const getMethodAccess = (
       }
       return filtered
     }
+    return shown ? Object.assign(strain, { [SHOWN_FIELDS]: shown }) : strain
   } else {
     return access
   }

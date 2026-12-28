@@ -23,6 +23,7 @@
 
 import {
   ALL,
+  SHOWN_FIELDS,
   WRITE_GUARD,
   type AccessConfig,
   type CollectionConfig,
@@ -238,7 +239,7 @@ export function compileGrant(
 
   // The caller arrives with every call (`AccessFilterFunc`'s second argument),
   // never at compile time: a collection is compiled once and cached.
-  return async (row: Record<string, unknown>, who?: UserRoles | null) => {
+  const filter = async (row: Record<string, unknown>, who?: UserRoles | null) => {
     if (!visible(row, who)) return new Error('not visible')
     if (!properties) return row
     const out: Record<string, unknown> = {}
@@ -250,6 +251,7 @@ export function compileGrant(
     }
     return out
   }
+  return properties ? Object.assign(filter, { [SHOWN_FIELDS]: properties }) : filter
 }
 
 /**
