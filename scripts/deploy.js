@@ -39,6 +39,7 @@ import path from 'path'
 import * as lib from './sandbox-lib.js'
 import { moduleGraph, fetchModule } from './module-graph.js'
 import { firestoreRest, string } from './firestore-rest.js'
+import { RELEASE_LINE } from '../functions/shared/release.ts'
 import { DEPLOYED, deployRefusal, loadHost, planPersons } from './persons-lib.js'
 
 const { has, val } = lib.parseArgs(process.argv)
@@ -256,6 +257,14 @@ for (const name of names) {
   const ours = lib.answeredByUs(name, r.headers)
   console.log(`   ${ours ? 'ok ' : 'BAD'} ${name.padEnd(13)} ${r.status}${ours ? '' : ' — not answered by our code (invoker? not deployed?)'}`)
   if (!ours) problems.push(`${name}: ${r.status}`)
+}
+
+// What the host says it runs, asked as a client would (#4452).
+{
+  const said = await fetch(`${base}/hello`).then((r) => r.json(), () => null)
+  const right = said?.api === RELEASE_LINE
+  console.log(`   ${right ? 'ok ' : 'BAD'} says it is ${said?.api ?? 'nothing'}${right ? '' : `, not ${RELEASE_LINE}`}`)
+  if (!right) problems.push(`/hello says ${said?.api ?? 'nothing'}, not ${RELEASE_LINE}`)
 }
 
 // An answer is not proof the new code is serving: when a new revision fails

@@ -130,7 +130,7 @@ if (import.meta.main) {
     devIdentities: !args.includes('--no-dev-identities'),
     firebaseJson: join(repo, 'firebase.json'),
   }).then(
-    ({ url }) => console.log(`tosijs-platform (local) at ${url}`),
+    ({ url }) => console.log(`service-compris (local) at ${url}`),
     (e) => {
       console.error(String(e instanceof Error ? e.message : e))
       process.exit(1)

@@ -193,6 +193,100 @@ ours carries `access-control-allow-origin` and `x-ratelimit-*` headers.
 
 ---
 
+## 1b. Choose a version, try it, go back
+
+**Pin a release.** Every release is a tag, and your host's own files
+(`.firebaserc`, `src/firebase-config.<alias>.ts`, `functions/.env.<alias>`) are
+not in the repository, so changing version leaves them alone:
+
+```bash
+git fetch --tags && git checkout v0.8.2 && bun install
+```
+
+`main` is the next release, unfinished. Don't run a host you care about on it.
+
+**What a host runs.** `GET /hello`, at the functions' address like every endpoint
+here, answers without signing in:
+
+```json
+{ "api": "0.9", "manifest": [1], "signedIn": false }
+```
+
+`api` is the release line, which is what a client's code depends on. `manifest`
+lists the manifest formats the host installs. A signed-in caller also gets the
+exact `release`. Hosts before 0.9 answer without `api`, so a client that needs
+0.9 checks:
+
+```js
+// functions: https://<region>-<project>.cloudfunctions.net
+const { api = '0.0' } = await (await fetch(`${functions}/hello`)).json()
+const [major, minor] = api.split('.').map(Number)
+if (major === 0 && minor < 9) throw new Error('this host is too old: it needs 0.9')
+```
+
+**What you can rely on.** Until 1.0, a change that breaks a client or a host
+comes in a minor release (0.8 to 0.9) and is in the CHANGELOG under "Upgrading a
+host". A patch (0.8.1 to 0.8.2) changes no format and needs no migration; it may
+turn an answer that told too much into a plainer one. Fixes, security fixes
+included, go into the newest release only: there are no fixes for older lines, so
+staying on one means staying without them.
+
+| A client relies on | Since |
+|---|---|
+| Manifest format 1 | 0.2.0 |
+| Errors as `{error, message}`, with the codes [below](#errors) | 0.2.0 |
+| Token caveats; `since=` with `_seq`; batches; `immutable` | 0.2.0 |
+| `modifiedAfter=`; posts and pages as `blog:post` and `blog:page` | 0.4.0 |
+| Restricted `write` grants; closed rule sets (an unknown one admits nothing) | 0.5.0 |
+| Stored procedures (`/run`), `outbound`, sign-in by emailed code | 0.7.0 |
+| A manifest field the host doesn't know is refused, not ignored | 0.8.0 |
+| 404 for anything a caller may not see, `/run` included | 0.8.2 |
+| `person` in rules, and `@me`; `api` in `/hello` | 0.9.0 |
+
+**Try a version before your host runs it.**
+
+1. **On your machine, with your data.** Take a backup of the host, check out the
+   new version, and run it on a copy. No cloud project is involved:
+
+   ```bash
+   bun run backup -- --out ~/try          # on the version you run now
+   git checkout <new version> && bun install
+   bun run import:local -- ~/try/<snapshot> --data ~/try/host
+   bun run serve:local -- --data ~/try/host     # http://localhost:5001
+   ```
+
+   Sign in as anyone at `/__dev/login`. Point your client's tests at it. It is a
+   copy of real people's data: delete `~/try` when you're done.
+2. **In a second project,** for what only the cloud shows: sign-in, Hosting,
+   indexes, permissions. Provision it as in section 1 with an alias of its own,
+   claim it, install your manifests, and copy the logs you need with
+   `scripts/restore-collection.js` ([section 4b](#4b-replicating-a-collection-and-committing-several-documents-at-once)).
+   There is no tool to copy every collection to another project.
+3. **Then the real one.** `bun run backup`, the release's "Upgrading a host"
+   steps, `bun run deploy`. The deploy checks the host from outside and says
+   which line it now runs.
+
+**Going back** is deploying the version you had:
+
+```bash
+bun run backup
+git checkout v0.8.2 && bun install && bun run deploy
+```
+
+That puts back the code, the rules, the indexes and the Hosting settings.
+Functions and indexes only the newer version had are deleted. It does **not**
+undo anything stored: documents, installed manifests and migrations stay as they
+are. So look here first:
+
+| Going back past | What stays, and what to know |
+|---|---|
+| 0.9.0 | Possible until `migrate-persons.js --finish`. After that 0.8 finds nobody's rows, and a role only where the holder's email address is still listed on it; the way back is the backup you took first. Files uploaded, moved or imported on 0.9 are not found by 0.8; they are when you upgrade again. A manifest whose rules say `person` admits nobody on 0.8. |
+| 0.8.0 | Older versions **ignore** a manifest field they don't know, restrictions included. Install a version of the manifest without the new ones first. |
+| 0.4.0 | Posts and pages written since are only in `blog:post` and `blog:page`, where older versions don't look. |
+| 0.3.0 | Older `storage.rules` let anyone read the whole bucket, private storage areas included. Don't, if you have one. |
+
+---
+
 ## 2. Claim it
 
 A fresh host has nobody privileged. There is no first-run secret to leak,

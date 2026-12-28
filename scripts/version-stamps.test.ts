@@ -10,6 +10,7 @@
 import { describe, test, expect } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { RELEASE } from '../functions/shared/release'
 
 const root = join(import.meta.dir, '..')
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -29,6 +30,12 @@ describe(`every version stamp names ${version}`, () => {
     const heading = /^ \* ## Stability \(([^)]*)\)/m.exec(read('lib/index.ts'))
     expect(heading?.[1]).toContain(`${minor}.x`)
   })
+})
+
+// `GET /hello` says it, a client decides by it, and the deploy checks it (#4452).
+test('RELEASE is package.json\'s version, or on the way to the next one, that with -dev', () => {
+  const next = /^## Unreleased: (\d+\.\d+\.\d+)/m.exec(read('CHANGELOG.md'))?.[1]
+  expect(RELEASE).toBe(next ? `${next}-dev` : version)
 })
 
 test('llms.txt names the blog collections by their manifest names (D28)', () => {

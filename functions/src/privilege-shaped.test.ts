@@ -188,11 +188,28 @@ describe('a refusal a privilege causes looks like any other (D35, #5069)', () =>
     const signed = await call('GET', `${fn('hello')}?name=ada`, boss)
     expect(signed.status).toBe(200)
     const body = signed.body as Record<string, unknown>
-    expect(Object.keys(body).sort()).toEqual(['result', 'signedIn', 'timestamp', 'version'])
+    expect(Object.keys(body).sort()).toEqual(['api', 'manifest', 'release', 'result', 'signedIn', 'timestamp', 'version'])
     expect([body.result, body.signedIn, body.version]).toEqual(['hello ada too!', true, 3])
     expect(JSON.stringify(body)).not.toMatch(/owner|admin|Boss|example\.invalid|authorization|bearer/i)
     const nobody = (await (await fetch(fn('hello'))).json()) as Record<string, unknown>
     expect([nobody.result, nobody.signedIn]).toEqual(['hello to you too!', false])
+  })
+
+  test('/hello says which release line and manifest formats a client can rely on; the exact release only when signed in (#4452)', async () => {
+    const { boss } = callers()
+    const nobody = (await (await fetch(fn('hello'))).json()) as Record<string, unknown>
+    expect(String(nobody.api)).toMatch(/^\d+\.\d+$/)
+    expect(nobody.manifest).toEqual([1])
+    expect(nobody).not.toHaveProperty('release')
+    const signed = (await call('GET', fn('hello'), boss)).body as Record<string, string>
+    expect(signed.release.startsWith(`${signed.api}.`)).toBe(true)
+    // What BETA.md tells a client to do.
+    const newEnough = (host: { api?: string }, major: number, minor: number) => {
+      const [a, b] = (host.api ?? '0.0').split('.').map(Number)
+      return a > major || (a === major && b >= minor)
+    }
+    expect([newEnough(nobody, 0, 9), newEnough(nobody, 0, 99), newEnough({}, 0, 9)]).toEqual([true, false, false])
+    expect([newEnough({ api: '0.10' }, 0, 9), newEnough({ api: '1.0' }, 0, 9)]).toEqual([true, true])
   })
 
   test("GET /user: the caller's own roles, never its role document's other holders or their addresses", async () => {

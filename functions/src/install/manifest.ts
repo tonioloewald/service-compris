@@ -28,6 +28,7 @@
  * cannot be expected to know.
  */
 
+import { MANIFEST_FORMATS } from '../../shared/release'
 import { blobLimitsProblems } from '../collections/blob'
 import { isOutboundRead, outboundProblems } from './outbound-capability'
 import { descriptionProblem, procedureProblems, type ProcedureDeclaration } from '../procedures/declaration'
@@ -629,10 +630,10 @@ export function validateManifest(
 
   // Format version FIRST: an unknown version means every check below is being
   // applied to a shape it was not written for, so refuse rather than guess.
-  if (m.manifest !== 1) {
+  if (!MANIFEST_FORMATS.includes(m.manifest as number)) {
     return [
       new Error(
-        `unsupported manifest version ${JSON.stringify(m.manifest)} — this host understands 1`
+        `unsupported manifest version ${JSON.stringify(m.manifest)} — this host understands ${MANIFEST_FORMATS.join(', ')}`
       ),
     ]
   }

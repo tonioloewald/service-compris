@@ -81,6 +81,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - A call straight to the `prefetch` function was a 500; it is a page now.
   - `bun run deploy` checks that Hosting drops a visitor's own `X-Forwarded`
     headers, since a page is cached for everyone on Hosting's word.
+- **A host says which version it runs** (#4452). `GET /hello` answers the release
+  line (`api`) and the manifest formats it installs, and the exact `release` to
+  a signed-in caller. BETA.md section 1b: how to pin a version, try one, and go
+  back, and what going back does not undo.
 - **A sequenced collection can be moved or put back whole** (#4451):
   `scripts/restore-collection.js` writes a backup or a saved delta into an empty
   collection with `_seq`, `_by` and `_created` as they were, on Firestore or a
