@@ -106,7 +106,7 @@ document.body.append(
                     app.setPage(page)
                   },
                 })),
-                ...(app.pages.length > 0 ? [null] : []),
+                ...(app.pages.value.length > 0 ? [null] : []),
                 {
                   caption: 'Theme',
                   menuItems: [
