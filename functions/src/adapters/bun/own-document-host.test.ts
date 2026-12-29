@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { serveLocal, type LocalHost } from './serve'
-import { dataStore } from '../../datastore'
+import { dataStore, setDataStoreProvider } from '../../datastore'
 import { grantRole } from '../../role-fixture.suite'
 import { devSignIn, devToken } from '../local/identity'
 import { MINTED_AT } from '../../auth/sign-in-level'
@@ -259,5 +259,40 @@ describe("a person's own document (D34, #5033)", () => {
     expect((await user('?app=radio')).json.accountToken).toBe(first as string)
     expect(await stored(`system:account-token/${first}`)).toEqual({ person: await ensurePerson(dataStore, 'own-buyer'), app: 'radio' })
     expect('accountToken' in (await call('user', 'GET', null, '?app=radio')).json).toBe(false)
+  })
+
+  test('GET /user: a store that cannot mint the token leaves it out, and the roles are still answered (#4890)', async () => {
+    const token = devToken({ sub: 'own-unlucky' })
+    const real = setDataStoreProvider(null)
+    let refused = 0
+    const store = new Proxy(real.store, {
+      get(s, k) {
+        if (k === 'transaction') {
+          return async () => {
+            refused++
+            throw new Error('the disk is full')
+          }
+        }
+        const v = Reflect.get(s, k)
+        return typeof v === 'function' ? v.bind(s) : v
+      },
+    })
+    setDataStoreProvider({
+      store,
+      storeFor: (collections) => real.storeFor(collections),
+      computedBackend: (...args) => real.computedBackend(...args),
+    })
+    let answer
+    try {
+      answer = await call('user', 'GET', token, '?app=radio')
+    } finally {
+      setDataStoreProvider(real)
+    }
+    expect(refused).toBeGreaterThan(0)
+    expect(answer.status).toBe(200)
+    expect(answer.json).toMatchObject({ roles: [] })
+    expect('accountToken' in answer.json).toBe(false)
+    // Asked again when the store is well, it is there.
+    expect((await call('user', 'GET', token, '?app=radio')).json.accountToken).toMatch(/^[0-9a-f-]{36}$/)
   })
 })

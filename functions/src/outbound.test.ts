@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import {
+  readThroughCapability,
   admits,
   charsetOf,
   forgetOutboundCapabilities,
@@ -276,6 +277,26 @@ describe('GET /outbound', () => {
     expect((await call(handler, { capability: 'rss:feeds', url: FEED_URL })).status).toBe(415)
     const rssOnly = harness({ [FEED_URL]: { body: ATOM } }, { capabilities: { 'rss:feeds': { ...FEEDS, accept: ['rss'] } } })
     expect((await call(rssOnly.handler, { capability: 'rss:feeds', url: FEED_URL })).status).toBe(415)
+  })
+
+  test('a server that stalls is given up on at the hop limit, not at the limit for the whole call (#4890)', async () => {
+    forgetOutboundLimits()
+    const from = performance.now()
+    const read = await readThroughCapability({
+      capability: 'rss:feeds',
+      cap: FEEDS as unknown as Parameters<typeof readThroughCapability>[0]['cap'],
+      who: READER,
+      target: new URL(FEED_URL),
+      hopTimeoutMs: 50,
+      timeoutMs: 4000,
+      fetchOptions: {
+        lookup: async () => ['93.184.216.34'],
+        fetch: (_url, init) =>
+          new Promise((_done, fail) => init.signal?.addEventListener('abort', () => fail(init.signal?.reason))),
+      },
+    })
+    expect(read).toMatchObject({ ok: false, status: 504 })
+    expect(performance.now() - from).toBeLessThan(2000)
   })
 
   test('private addresses, other ports, credentials and too many redirects are refused', async () => {

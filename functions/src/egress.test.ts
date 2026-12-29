@@ -116,6 +116,28 @@ describe('fetching follows redirects only to public addresses', () => {
     await expect(fetchPublic('https://public.example/a', { lookup, fetch: fetchImpl })).rejects.toThrow('redirects')
   })
 
+  test('each hop has its own time limit: a slow one ends the call, and several quick ones do not add up to it (#4890)', async () => {
+    const after = (ms: number, answer: () => Response, signal: AbortSignal) =>
+      new Promise<Response>((done, fail) => {
+        const timer = setTimeout(() => done(answer()), ms)
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer)
+          fail(signal.reason)
+        })
+      })
+    // The second hop never answers. Far inside the whole call's limit, it fails as a timeout.
+    const stalls = async (url: string, init: RequestInit) =>
+      url.endsWith('/a') ? redirect('/b') : after(60_000, () => new Response('late'), init.signal as AbortSignal)
+    const from = performance.now()
+    const failed = await fetchPublic('https://public.example/a', { lookup, fetch: stalls, hopTimeoutMs: 50, timeoutMs: 4000 }).catch((e) => e)
+    expect(failed.name).toBe('TimeoutError')
+    expect(performance.now() - from).toBeLessThan(2000)
+    // Three of 150 ms, longer together than the 400 ms any one may take.
+    const steady = (url: string, init: RequestInit) =>
+      after(150, () => (url.endsWith('/c') ? new Response('here') : redirect(url.endsWith('/a') ? '/b' : '/c')), init.signal as AbortSignal)
+    expect(await (await fetchPublic('https://public.example/a', { lookup, fetch: steady, hopTimeoutMs: 400, timeoutMs: 4000 })).text()).toBe('here')
+  })
+
   test("the caller's hop policy sees every URL, numbered, and a refused one is never asked", async () => {
     const { asked, fetchImpl } = scripted({
       'https://public.example/a': redirect('/b'),
