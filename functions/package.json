@@ -47,6 +47,9 @@
       "jsonwebtoken": "9.0.3",
       "jsrsasign": "11.1.5",
       "node-fetch": "2.7.0"
+    },
+    "htmlparser2": {
+      "domutils": "^4.1.2"
     }
   }
 }

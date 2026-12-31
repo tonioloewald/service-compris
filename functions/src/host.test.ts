@@ -129,7 +129,9 @@ describe("what the firebase CLI finds in the source at deploy (#4855)", () => {
       const functions = {}
       for (const [name, value] of Object.entries(index)) {
         if (typeof value === 'function' && value.__endpoint) {
-          functions[name] = (value.__endpoint.secretEnvironmentVariables ?? []).map((s) => s.key)
+          // None is an absent field, or since firebase-functions 7.4.1 a marker that clears what was set.
+          const secrets = value.__endpoint.secretEnvironmentVariables
+          functions[name] = Array.isArray(secrets) ? secrets.map((s) => s.key) : []
         }
       }
       console.log(JSON.stringify({ functions, params: declaredParams.map((p) => p.name) }))
