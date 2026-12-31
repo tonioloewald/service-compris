@@ -139,6 +139,11 @@ project's own host.
 - **Sign-in on a shared host** (`/signin`, once the host names an email
   sender) creates accounts in the app's user pool, and can sign in as any
   account in it, since custom tokens are valid project-wide.
+- **Signing out everywhere and deleting an account are on with no setting**
+  (§5d), and they act on that same pool. Any of the app's users can call them:
+  `end-all` signs them out of the app too, and `delete-account` deletes the
+  app's own account for them when they hold nothing else on this host. It knows
+  nothing of what the app keeps for them elsewhere.
 - **The outbound log exclusion** goes on the project's `_Default` sink. Its
   filter names the `outbound` service, so it would also silence an app's own
   Cloud Run service of that name.
@@ -974,7 +979,20 @@ Your site then calls
 
 ---
 
-## 5d. Sign in inside a native app (an emailed code)
+## 5d. Sign in inside a native app, and manage accounts
+
+`/signin` does five things. The first two are off until you set something; the
+rest are on every host, for anyone signed in:
+
+| | On when |
+|---|---|
+| Sign in with an emailed code | the host has `EMAIL_SENDER` |
+| Sign in another device by QR code | the host has `SIGNIN_PAIR_PAGE` |
+| List, remove and authorise your own sign-ins | always (adding an address needs `EMAIL_SENDER`) |
+| Sign out everywhere (`end-all`) | always |
+| Delete your account (`delete-account`) | always |
+
+### Sign in with an emailed code
 
 Inside a native shell (a WKWebView, an Android WebView), Google's popup or
 redirect can't happen, but `signInWithCustomToken` can. So a host can sign
@@ -1078,23 +1096,6 @@ await post({ action: 'approve', key })   // → { approved: true }; or { code: "
   show a genuine pairing QR. Show `requester.device` and the time, say "only
   approve a sign-in you just started, on a screen in front of you", and approve
   only on a tap.
-- **Sign out everywhere:** `{ action: "end-all" }`, signed in as a person, ends
-  every session of every way they sign in at once, paired devices' and this
-  one's included (every request checks revocation), and any approved pairing not
-  yet redeemed. Tokens the
-  platform mints (pairing, an emailed code) carry a `tosijs_minted_at` claim,
-  and `end-all` records when it ran, so a token minted, or a pairing approved,
-  before it can't start a session after it. Proving an email address that sits
-  unverified on an account ends its earlier sessions the same way. The account
-  is disabled while that happens; if it stops partway, asking for another code
-  finishes it.
-  - **What's left:** another instance may honour a token from before the end
-    for up to 10 seconds (role resolution caches the record); pairing approval
-    and redeem read it fresh, so that can't become a lasting session.
-  - **Per host:** the record is this host's. A second host in the same project
-    keeps its own, so ending sessions on one doesn't reach the other's minted
-    tokens (D31 keeps production hosts to one per project).
-  - **One device alone:** `unlink` it (below).
 
 ### Let people manage how they sign in
 
@@ -1132,6 +1133,26 @@ await post({ action: 'authorise', signIn })   // → { authorised: true }; and {
   Microsoft or GitHub sign-in from the last five minutes, and one that is
   authorised itself.
 - **Not from a paired device,** nor with an agent's token.
+
+### Sign out everywhere
+
+`POST /signin { action: "end-all" }`, signed in as a person, ends
+every session of every way they sign in at once, paired devices' and this
+one's included (every request checks revocation), and any approved pairing not
+yet redeemed. Tokens the
+platform mints (pairing, an emailed code) carry a `tosijs_minted_at` claim,
+and `end-all` records when it ran, so a token minted, or a pairing approved,
+before it can't start a session after it. Proving an email address that sits
+unverified on an account ends its earlier sessions the same way. The account
+is disabled while that happens; if it stops partway, asking for another code
+finishes it.
+- **What's left:** another instance may honour a token from before the end
+  for up to 10 seconds (role resolution caches the record); pairing approval
+  and redeem read it fresh, so that can't become a lasting session.
+- **Per host:** the record is this host's. A second host in the same project
+  keeps its own, so ending sessions on one doesn't reach the other's minted
+  tokens (D31 keeps production hosts to one per project).
+- **One device alone:** `unlink` it (above).
 
 ### Delete an account from inside the app
 

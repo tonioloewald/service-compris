@@ -198,6 +198,20 @@ async function harness({ without = [] as Array<'endSessions' | 'deleteUser'>, on
   return { store, calls, call }
 }
 
+test('ending sessions and deleting an account need no setting: no email sender, no pairing page (#4994)', async () => {
+  for (const [body, answer] of [
+    [{ action: 'end-all' }, { ended: true }],
+    [{ action: 'delete-account', app: 'shop', confirm: true }, { deleted: true }],
+  ] as const) {
+    // The harness has neither: pairing and codes are off here, and these are not.
+    const h = await harness()
+    expect((await h.call({ action: 'pair' }, { uid: 'uid-ada' })).status).toBe(404)
+    expect((await h.call({ action: 'send', email: 'ada@example.test' }, { uid: 'uid-ada' })).status).toBe(404)
+    const r = await h.call(body, { uid: 'uid-ada' })
+    expect([body.action, r.status, r.body]).toEqual([body.action, 200, answer])
+  }
+})
+
 describe('off unless the identity provider can do it: the answer names no configuration (#5061, exact for #5070)', () => {
   test('delete-account without deleteUser or endSessions, end-all without endSessions', async () => {
     for (const without of [['deleteUser'], ['endSessions']] as const) {
