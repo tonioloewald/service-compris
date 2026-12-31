@@ -114,6 +114,16 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.
+- **A deploy installs the functions' packages first**, and so does provisioning.
+  The guide only said `bun install`, which doesn't reach `functions/`: a new
+  host's first deploy couldn't compile, and an upgraded one was checked against
+  the old version's packages.
+- **Nothing a stranger sends can cost more than its size** (#5008). Lint refuses
+  a regex that can, and a test feeds each parser reachable without a sign-in
+  thousands of repeated shapes. They found eleven patterns to replace. The
+  one a request could reach was `/preview`: 16 KB of slashes took 0.1 s before its rate limit was
+  asked. A post's preview image is no longer taken from an address holding a `(`,
+  which was cut short there.
 - **A host says which version it runs** (#4452). `GET /hello` answers the release
   line (`api`) and the manifest formats it installs, and the exact `release` to
   a signed-in caller. BETA.md section 1b: how to pin a version, try one, and go

@@ -16,6 +16,7 @@
  * every value misses and recomputes on its next read.
  */
 import { log } from '../log'
+import { dropTrailing } from '../text'
 import type { Response } from 'express'
 import { getDoc } from '../doc'
 import { getDocs } from '../docs'
@@ -265,7 +266,7 @@ export async function serve(url: string): Promise<Served> {
 
 /** The site's host for absolute URLs at render time: config/app `host`, else SITE_HOST. */
 export function siteHost(appConfig: AppConfig | undefined): string {
-  return ((appConfig as { host?: string } | undefined)?.host || process.env.SITE_HOST || '').replace(/\/+$/, '')
+  return dropTrailing((appConfig as { host?: string } | undefined)?.host || process.env.SITE_HOST || '', '/')
 }
 
 /** The stored sitemap, or null when no host is configured to put in its addresses. */

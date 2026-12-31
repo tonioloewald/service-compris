@@ -3,7 +3,7 @@ import { getDocs } from './docs'
 
 import { onPrefetch, PageOptions, PrefetchData } from './prefetch'
 import { PAGE_COLLECTION, type Page } from '../shared/page'
-import { notFoundPath } from './render/site'
+import { MAX_URL, notFoundPath } from './render/site'
 
 // Exported so other prefetch handlers can check the current page
 /**
@@ -101,7 +101,7 @@ onPrefetch(
         await Promise.all(
           page.prefetch.map(async ({ regexp, path: prefetchPath }) => {
             const parts: string[] = regexp
-              ? url.match(new RegExp(regexp)) || []
+              ? url.slice(0, MAX_URL).match(new RegExp(regexp)) || []
               : []
             try {
               const hydratedPath = prefetchPath.replace(

@@ -42,6 +42,7 @@ import { dataStore, type DataStore } from '../datastore'
 import { overRateLimit } from '../utilities'
 import { fail, noStore } from '../errors'
 import { log } from '../log'
+import { dropTrailing } from '../text'
 import { fetchPublic, readCapped, type FetchPublicOptions } from '../egress'
 import type { Grant } from '../install/apply'
 import { approvalName, type ProcedureApproval } from '../procedures/declaration'
@@ -78,7 +79,7 @@ export interface PreviewDeps {
 
 /** The site's origin from SITE_HOST, or null when it is not a plain host name. */
 export function siteOriginFrom(raw: string | undefined): string | null {
-  const host = (raw ?? '').trim().toLowerCase().replace(/^https:\/\//, '').replace(/\/+$/, '')
+  const host = dropTrailing((raw ?? '').trim().toLowerCase().replace(/^https:\/\//, ''), '/')
   return HOSTNAME.test(host) ? `https://${host}` : null
 }
 
@@ -259,7 +260,7 @@ export function previewHandler(deps: PreviewDeps): Handler {
       res.status(200).send(body)
     }
 
-    const path = (req.path || '/').replace(/\/+$/, '') || '/'
+    const path = dropTrailing(req.path || '/', '/') || '/'
     let described = none
     try {
       if (overRateLimit(req)) described = { preview: null, passing: true }

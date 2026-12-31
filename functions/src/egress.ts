@@ -70,11 +70,11 @@ function isPublicV4(ip: string): boolean {
 export function ipv6Groups(ip: string): number[] | null {
   let text = ip.split('%')[0].toLowerCase() // drop a zone id
   // A trailing dotted quad (::ffff:1.2.3.4) is the last two groups.
-  const quad = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)
-  if (quad) {
-    if (quad[1].split('.').some((p) => p.length > 3 || Number(p) > 255)) return null
-    const n = ipv4ToInt(quad[1])
-    text = text.slice(0, -quad[1].length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`
+  const last = text.slice(text.lastIndexOf(':') + 1)
+  if (last.includes('.')) {
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(last) || last.split('.').some((p) => Number(p) > 255)) return null
+    const n = ipv4ToInt(last)
+    text = text.slice(0, -last.length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`
   }
   const halves = text.split('::')
   if (halves.length > 2) return null

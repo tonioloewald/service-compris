@@ -45,7 +45,14 @@ export function isLegacyObjectPath(path: unknown): path is string {
  * `blog/x.png?v=2` and answer 404 (found 2026-10-01).
  */
 export function storedObjectPath(url: string | undefined): string | null {
-  const match = (url ?? '').split(/[?#]/)[0].match(/\/stored\/(.+)$/)
-  return match ? legacyObjectPath(match[1]) : null
+  const name = storedName(url)
+  return name ? legacyObjectPath(name) : null
+}
+
+/** What follows `/stored/` in a request's address, as it was sent; empty when nothing does. */
+export function storedName(url: string | undefined): string {
+  const path = (url ?? '').split(/[?#]/, 1)[0]
+  const at = path.indexOf('/stored/')
+  return at === -1 ? '' : path.slice(at + '/stored/'.length)
 }
 

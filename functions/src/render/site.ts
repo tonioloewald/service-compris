@@ -67,7 +67,7 @@ const SLUG = /^[\w-]{1,200}$/
  * (`(a+)+$` takes seconds over 30 characters). A page's patterns are written by
  * whoever may write pages, who can break the page anyway (0.4.0 review T17).
  */
-const MAX_URL = 1000
+export const MAX_URL = 1000
 
 export function hydratedPaths(url: string, patterns: PrefetchPattern[] | undefined): string[] {
   const out: string[] = []

@@ -33,7 +33,7 @@ function metaKey(tag: string): string | null {
  * has no `<head>` to write into (the caller serves it unchanged).
  */
 export function withPreview(html: string, preview: Preview, url: string): string | null {
-  const open = /<head(?:\s[^>]*)?>/i.exec(html)
+  const open = /<head(?:\s[^<>]*)?>/i.exec(html)
   if (!open) return null
   const headStart = open.index + open[0].length
   const close = html.slice(headStart).search(/<\/head\s*>/i)
@@ -41,7 +41,7 @@ export function withPreview(html: string, preview: Preview, url: string): string
   const head = html
     .slice(headStart, headEnd)
     // To the tag's own `>`: one inside a quoted value isn't it (0.8.0 review m7).
-    .replace(/<meta\b(?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*>\s*/gi, (tag) => {
+    .replace(/<meta\b(?:[^<>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*>\s*/gi, (tag) => {
       const key = metaKey(tag)
       return key && (REPLACED.has(key) || (preview.image && IMAGE.has(key))) ? '' : tag
     })

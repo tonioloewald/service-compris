@@ -144,5 +144,5 @@ export function clientKey(ip: string): string {
   if (!address) return ip
   if (address.family === 4) return formatAddress(4, address.value)
   const prefix = (address.value >> BigInt(64)) << BigInt(64)
-  return `${formatAddress(6, prefix).replace(/(:0)+$/, '')}::/64`
+  return `${formatAddress(6, prefix).replace(/(:0){1,8}$/, '')}::/64`
 }

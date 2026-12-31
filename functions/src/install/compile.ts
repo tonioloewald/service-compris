@@ -276,7 +276,8 @@ const slugify = (text: string): string =>
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    // At most one at each end: the line above made every run a single dash.
+    .replace(/^-|-$/g, '')
     .slice(0, 80) || 'untitled'
 
 const SHORT_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'

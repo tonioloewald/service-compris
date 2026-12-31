@@ -12,8 +12,10 @@
 export function firstImage(content: string | undefined): string | undefined {
   if (!content) return undefined
   const candidates = [
-    /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/.exec(content),
-    /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/i.exec(content),
+    // No `[` in the alt text, no `(` in the address, no `<` in the tag: a run of
+    // unfinished images must not be read to the end from each one (linear.test.ts).
+    /!\[[^[\]]*\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)/.exec(content),
+    /<img\b[^<>]*?\bsrc\s*=\s*["']([^"']+)["']/i.exec(content),
   ].filter((m): m is RegExpExecArray => m !== null)
   candidates.sort((a, b) => a.index - b.index)
   return candidates[0]?.[1]

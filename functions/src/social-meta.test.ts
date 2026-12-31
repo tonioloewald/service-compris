@@ -20,6 +20,10 @@ describe('firstImage', () => {
     expect(firstImage('[a link](https://x.test/page)')).toBeUndefined()
     expect(firstImage(undefined)).toBeUndefined()
   })
+  test('an address holding a ( is passed over, not cut short', () => {
+    expect(firstImage('![a](/x_(1).png) ![b](/second.png)')).toBe('/second.png')
+    expect(firstImage('[![a](/linked.png)](https://x.test)')).toBe('/linked.png')
+  })
 })
 
 describe('siteOrigin', () => {

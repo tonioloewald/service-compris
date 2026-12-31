@@ -23,6 +23,11 @@ module.exports = {
         sourceType: 'script',
       },
     },
+    {
+      // Tests run patterns over our own source, never over a stranger's input.
+      files: ['*.test.ts', '*.suite.ts', '*.isolated.ts'],
+      rules: { 'regexp/no-super-linear-backtracking': 0, 'regexp/no-super-linear-move': 0 },
+    },
   ],
   parser: '@typescript-eslint/parser',
   parserOptions: {
@@ -32,9 +37,13 @@ module.exports = {
   ignorePatterns: [
     '/lib/**/*', // Ignore built files.
   ],
-  plugins: ['@typescript-eslint', 'import'],
+  plugins: ['@typescript-eslint', 'import', 'regexp'],
   /* note that formatting is handled by prettier */
   rules: {
+    // Input nobody signed in for reaches these (#5008). A pattern a rule can't
+    // see into is listed in src/linear.test.ts, which also times the parsers.
+    'regexp/no-super-linear-backtracking': ['error', { report: 'potential' }],
+    'regexp/no-super-linear-move': ['error', { report: 'potential', ignorePartial: false }],
     quotes: 0,
     'import/no-unresolved': 0,
     '@typescript-eslint/no-explicit-any': 0,

@@ -22,15 +22,12 @@
  */
 
 import { deliveryHeaders } from './blob-handler'
-import { storedObjectPath } from './legacy-storage'
+import { storedName, storedObjectPath } from './legacy-storage'
 import type { Handler } from './http'
 import { files as hostFiles } from './files'
 
 import { optionsResponse } from './utilities'
 import { getMimeType } from '../shared/mime-types'
-
-// Match the path after /stored/
-const STORED_PATH_REGEX = /\/stored\/(.+)$/
 
 // Signed URL expiration: 1 hour (in milliseconds)
 const URL_EXPIRATION_MS = 60 * 60 * 1000
@@ -46,7 +43,7 @@ export const handleStored: Handler = async (req, res) => {
   }
 
   const url = (req.headers['x-forwarded-url'] as string) || req.url
-  if (!url?.split(/[?#]/)[0].match(STORED_PATH_REGEX)) {
+  if (!storedName(url)) {
     res.status(400).send('Invalid storage path')
     return
   }
