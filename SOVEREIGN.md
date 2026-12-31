@@ -271,11 +271,11 @@ resynchronising the world.
 
 ### The worked case, and the refinement it forces: a subscription has a *subject*
 
-The Snowfox failure in full: backend batch processing updated **every company record thousands of
-times**, and somewhere in the app there was a **company selector** — so the client was subscribed to
-all companies and learned about every write.
+One closed-source app's failure in full: backend batch processing updated **every record of a
+collection thousands of times**, and somewhere in the app there was a **menu listing those records** —
+so the client was subscribed to all of them and learned about every write.
 
-Note what the selector actually needed: `{id, name}`, for a few hundred companies. A few KB, changing
+Note what the menu actually needed: `{id, name}`, for a few hundred records. A few KB, changing
 almost never. What it received was every field of every record, thousands of times, because the churn
 was in fields it did not render.
 
@@ -289,7 +289,7 @@ single dial are insufficient: **what you are told about and what you are sent ar
 | **filter** | which changes are *relevant to me* | "only when `name` changes" |
 | **payload** | how much detail to ship when one is | "just the id" |
 
-The company selector wants a narrow filter (`{id, name}`) with a light payload (ids). Under
+The menu wants a narrow filter (`{id, name}`) with a light payload (ids). Under
 Firestore both were fixed and maximal, so the cheap thing was simply unavailable and the expensive
 thing was the only option.
 
@@ -301,7 +301,7 @@ projection, then one object answers three questions at once:
 - **filter** — a write notifies you only if it changes *the projected value*
 - **payload** — what ships is the projection
 
-So "subscribe to the `{id, name}` view of `company`" makes the batch-processing churn **definitionally
+So "subscribe to the `{id, name}` view of that collection" makes the batch-processing churn **definitionally
 not a change to your subscription**. Thousands of writes produce zero notifications, server-side,
 before any fan-out — and with §6.2's partial evaluation the filter can be pushed into the change feed
 so most writes never reach the subscription machinery at all.
@@ -320,13 +320,13 @@ Visibility transitions are not optional and cannot be filtered away; they are th
 and they are exactly the events a naive "did my fields change?" implementation would drop. Getting
 this wrong is a stale-UI bug in the best case and a disclosure bug in the worst.
 
-### Provenance: this design already exists because Firestore froze Snowfox
+### Provenance: this design already exists because Firestore froze an app
 
 Worth recording before it is lost, because it changes the status of everything below from *proposal*
 to *reconstruction of something that already earned its keep*. ROADMAP's serving model —
 `docs.json` plus "ask for updates since timestamp, receive nothing / a delta / a whole fresh copy" —
 was **not** designed as an elegant generalisation. It was built to work around Firestore
-subscriptions that would **freeze Snowfox for thirty seconds at a time**.
+subscriptions that would **freeze that app for thirty seconds at a time**.
 
 The important part is what that failure was *not*. Thirty seconds is not a bandwidth problem and not
 a server problem: it is **main-thread work proportional to change volume**, in a client that had no
