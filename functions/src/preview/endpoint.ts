@@ -45,6 +45,7 @@ import { log } from '../log'
 import { dropTrailing } from '../text'
 import { fetchPublic, readCapped, type FetchPublicOptions } from '../egress'
 import type { Grant } from '../install/apply'
+import { GRANT_TTL_MS } from '../install/live-grant'
 import { approvalName, type ProcedureApproval } from '../procedures/declaration'
 import { heldFor } from '../procedures/approvals'
 import { procedureAtoms, type FeedSource } from '../procedures/atoms'
@@ -60,7 +61,6 @@ const PAGE_UNCONFIRMED_MS = 5 * 60_000
 /** The query the page read carries, so this function knows its own read. */
 export const PAGE_MARKER = '__preview'
 const PAGE_MAX_BYTES = 1_000_000
-const ROUTES_TTL_MS = 30_000
 const PREVIEW_CACHE = 'public, max-age=300, s-maxage=3600'
 const PLAIN_CACHE = 'public, max-age=60, s-maxage=300'
 /** The plain page when the reason may pass, so the next unfurl gets the card (#4960). */
@@ -140,7 +140,7 @@ export function previewHandler(deps: PreviewDeps): Handler {
 
   const liveGrants = (): Promise<Grant[]> => {
     const at = now()
-    if (routes && at - routes.at < ROUTES_TTL_MS) return routes.grants
+    if (routes && at - routes.at < GRANT_TTL_MS) return routes.grants
     const grants = deps.store.query('grant', { orderBy: '~', limit: 500 }).then((docs) =>
       docs.map((d) => d.data as unknown as Grant).filter((g) => g && (g.status === 'active' || g.status === 'pending') && g.previews)
     )

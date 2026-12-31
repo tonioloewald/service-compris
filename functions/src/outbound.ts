@@ -36,7 +36,7 @@ import { EgressRefused, fetchPublic, HeadRefused, readCappedBytes, type FetchPub
 import { isOutboundRead, outboundProblems, refusedUrl, type OutboundFormat, type OutboundRead } from './install/outbound-capability'
 import { compileVisibility } from './install/compile'
 import { parseCollection } from './collections/namespace'
-import type { Grant } from './install/apply'
+import { liveGrant } from './install/live-grant'
 import type { UserRoles } from './collections/roles'
 import { log } from './log'
 
@@ -44,9 +44,6 @@ export const OUTBOUND_PORTS = [80, 443] as const
 export const OUTBOUND_MAX_REDIRECTS = 5
 export const OUTBOUND_HOP_TIMEOUT_MS = 10_000
 const SNIFF_BYTES = 4096
-
-/** How long an instance trusts a grant it read; an install takes effect within this. */
-const CAPABILITY_TTL_MS = 30_000
 
 /**
  * Every response, refusals included: a body from somewhere else must never be
@@ -60,12 +57,6 @@ export const OUTBOUND_HEADERS: Record<string, string> = {
 
 // --- the capability --------------------------------------------------------
 
-type Cached = { at: number; cap: OutboundRead | null }
-const capabilities = new Map<string, Cached>()
-
-/** Forget every grant this instance read (tests; a new datastore). */
-export const forgetOutboundCapabilities = (): void => capabilities.clear()
-
 /**
  * The installed `outbound` capability called `name`, as its grant approved it,
  * or null. A grant that is revoked, or a declaration that would not pass the
@@ -78,18 +69,10 @@ export async function installedOutbound(
 ): Promise<OutboundRead | null> {
   const parsed = parseCollection(name)
   if (parsed instanceof Error || !parsed.namespace) return null
-  const cached = capabilities.get(name)
-  if (cached && now - cached.at < CAPABILITY_TTL_MS) return cached.cap
-  const doc = await store.get(`grant/${parsed.namespace}`)
-  const grant = doc.exists ? (doc.data as unknown as Grant) : null
-  const live = grant && (grant.status === 'active' || grant.status === 'pending')
-  const declared = live ? grant.capabilities?.[name] : undefined
-  const cap =
-    isOutboundRead(declared) && outboundProblems(declared as unknown as Record<string, unknown>, name).length === 0
-      ? declared
-      : null
-  capabilities.set(name, { at: now, cap })
-  return cap
+  const declared = (await liveGrant(parsed.namespace, store, now))?.capabilities?.[name]
+  return isOutboundRead(declared) && outboundProblems(declared as unknown as Record<string, unknown>, name).length === 0
+    ? declared
+    : null
 }
 
 /**
@@ -111,10 +94,13 @@ export function admits(cap: OutboundRead, who: UserRoles | null, args: { url: st
 // --- the per-host limit ----------------------------------------------------
 
 const hostWindows = new Map<string, { start: number; count: number }>()
+let hostsSweptAt = 0
 
 /** Counts one fetch of `host` for `capability`; true when that is over the minute's limit. */
 export function hostOverLimit(capability: string, host: string, perMinute: number, now: number = Date.now()): boolean {
-  if (hostWindows.size > 10_000) {
+  // Once a minute, not at a size: past it, every request scanned them all (#4886).
+  if (now - hostsSweptAt >= 60_000) {
+    hostsSweptAt = now
     for (const [key, w] of hostWindows) if (now - w.start >= 60_000) hostWindows.delete(key)
   }
   const key = `${capability}\n${host}`
@@ -127,7 +113,13 @@ export function hostOverLimit(capability: string, host: string, perMinute: numbe
   return window.count > perMinute
 }
 
-export const forgetOutboundLimits = (): void => hostWindows.clear()
+export const forgetOutboundLimits = (): void => {
+  hostWindows.clear()
+  hostsSweptAt = 0
+}
+
+/** How many capability and host pairs are being counted (tests). */
+export const hostsCounted = (): number => hostWindows.size
 
 /** Why a redirect to `next` is refused under `cap`, or null. */
 export function hopRefusal(capability: string, cap: OutboundRead, who: UserRoles | null, next: URL, at: number): string | null {

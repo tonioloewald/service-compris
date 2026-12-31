@@ -28,7 +28,7 @@ import { fail, noStore, oneAnswerIfUnsigned } from '../errors'
 import { log } from '../log'
 import { parseCollection } from '../collections/namespace'
 import type { UserRoles } from '../collections/roles'
-import type { Grant } from '../install/apply'
+import { liveGrant } from '../install/live-grant'
 import { approvalName, PROCEDURE_CAPABILITY_KINDS, type ProcedureApproval, type ProcedureCaller } from './declaration'
 import { heldFor } from './approvals'
 import { procedureAtoms, type Atoms, type Held } from './atoms'
@@ -43,8 +43,6 @@ import { feedReader } from '../preview/feed-reader'
 /** feedItem for /run (D32): one reader per instance, so its cache serves every run (0.8.0 review m1). */
 const runFeeds = feedReader()
 
-/** How long an instance trusts a grant it read; an install takes effect within this. */
-const GRANT_TTL_MS = 30_000
 /** A procedure's input is a request body, not a file. */
 export const RUN_MAX_BODY_BYTES = 256 * 1024
 
@@ -55,8 +53,6 @@ export interface RunDeps {
   atoms: (held: Held, caller: ProcedureCaller, unavailable: () => void, run: { app: string; who: UserRoles }) => Atoms
   now?: () => number
 }
-
-type Cached = { at: number; grant: Grant | null }
 
 /** The procedure's name, from `?p=` or the path after `/run/`. */
 export function procedureNameOf(path: string | undefined, query: unknown): string | null {
@@ -76,18 +72,6 @@ export function procedureNameOf(path: string | undefined, query: unknown): strin
 }
 
 export function runHandler(deps: RunDeps): Handler {
-  const grants = new Map<string, Cached>()
-  const grantOf = async (namespace: string): Promise<Grant | null> => {
-    const now = (deps.now ?? Date.now)()
-    const cached = grants.get(namespace)
-    if (cached && now - cached.at < GRANT_TTL_MS) return cached.grant
-    const doc = await deps.store.get(`grant/${namespace}`)
-    const grant = doc.exists ? (doc.data as unknown as Grant) : null
-    if (grants.size > 1000) grants.clear()
-    grants.set(namespace, { at: now, grant })
-    return grant
-  }
-
   return async (req, res) => {
     noStore(res)
     if (optionsResponse(req, res, ['OPTIONS', 'POST'])) return
@@ -103,9 +87,8 @@ export function runHandler(deps: RunDeps): Handler {
       return
     }
     const namespace = name.slice(0, name.indexOf(':'))
-    const grant = await grantOf(namespace)
-    const live = grant && (grant.status === 'active' || grant.status === 'pending')
-    const approved: ProcedureApproval | undefined = live ? grant.procedures?.[approvalName(name)] : undefined
+    const grant = await liveGrant(namespace, deps.store, (deps.now ?? Date.now)())
+    const approved: ProcedureApproval | undefined = grant?.procedures?.[approvalName(name)]
     // One answer for "not installed" and "not yours to call": a 403 would tell
     // any caller which procedures exist, and naming who may call one would
     // tell them which roles to go after (D35, #5061). Like /doc's 404.

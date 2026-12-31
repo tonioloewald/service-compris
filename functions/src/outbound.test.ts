@@ -8,9 +8,9 @@ import {
   readThroughCapability,
   admits,
   charsetOf,
-  forgetOutboundCapabilities,
   forgetOutboundLimits,
   hostOverLimit,
+  hostsCounted,
   installedOutbound,
   outboundHandler,
   sniffFeed,
@@ -30,7 +30,6 @@ const FEEDS: OutboundRead = {
 }
 
 beforeEach(() => {
-  forgetOutboundCapabilities()
   forgetOutboundLimits()
 })
 
@@ -82,6 +81,15 @@ describe('hostOverLimit: per capability and target host, per minute', () => {
     expect(hostOverLimit('b:feeds', 'feeds.example', 3, 1000)).toBe(false)
     expect(hostOverLimit('a:feeds', 'feeds.example', 3, 61_000)).toBe(false)
   })
+
+  test('what a minute counted is dropped by the next, in one sweep, however many hosts there were (#4886)', () => {
+    forgetOutboundLimits()
+    for (let i = 0; i < 20_000; i++) hostOverLimit('a:feeds', `h${i}.example`, 3, 100_000)
+    expect(hostsCounted()).toBe(20_000)
+    expect(hostOverLimit('a:feeds', 'h1.example', 1, 120_000)).toBe(true)
+    hostOverLimit('a:feeds', 'new.example', 3, 160_000)
+    expect(hostsCounted()).toBe(1)
+  })
 })
 
 describe('admits: the capability decides who', () => {
@@ -124,7 +132,6 @@ const grant = (capabilities: Record<string, unknown>, status = 'active') => ({ n
 describe('installedOutbound: the grant, as approved', () => {
   test('an active or pending grant serves its read-form declaration', async () => {
     expect(await installedOutbound('rss:feeds', storeOf({ rss: grant({ 'rss:feeds': FEEDS }) }))).toEqual(FEEDS)
-    forgetOutboundCapabilities()
     expect(await installedOutbound('rss:feeds', storeOf({ rss: grant({ 'rss:feeds': FEEDS }, 'pending') }))).toEqual(FEEDS)
   })
 
@@ -139,8 +146,7 @@ describe('installedOutbound: the grant, as approved', () => {
       ['other:feeds', { rss: grant({ 'other:feeds': FEEDS }) }],
     ]
     for (const [name, grants] of cases) {
-      forgetOutboundCapabilities()
-      expect(await installedOutbound(name, storeOf(grants))).toBeNull()
+        expect(await installedOutbound(name, storeOf(grants))).toBeNull()
     }
   })
 
@@ -209,7 +215,6 @@ function harness(
   { capabilities = { 'rss:feeds': FEEDS }, addresses = {} as Record<string, string[]>, caller = READER } = {}
 ) {
   // A new host: the instance's cached grants and counts were another's.
-  forgetOutboundCapabilities()
   forgetOutboundLimits()
   const fetched: string[] = []
   const handler = outboundHandler({

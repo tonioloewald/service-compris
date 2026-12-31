@@ -585,6 +585,9 @@ curl -X POST -H "Authorization: Bearer $ID_TOKEN" -H 'Content-Type: application/
 ```
 
 `GET /install` lists what is installed. `DELETE /install?name=virta` revokes.
+Its collections close within seconds. Its capabilities, procedures and previews
+(`/outbound`, `/run`, link previews) stop within thirty seconds, which is how
+long a running instance remembers a grant.
 
 **Upgrades are additive-only.** Adding a collection or an optional field is
 fine. Removing a collection, removing a field, newly *requiring* one, or

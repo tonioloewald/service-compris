@@ -114,6 +114,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.
+- **`/outbound` and `/run` remember grants the same way** (#4886): an install or
+  a revocation takes effect within thirty seconds, and made-up names can't push
+  a real grant out or grow without limit. Counting hosts for the per-host limit
+  no longer scans every one of them on a busy instance.
 - **A deploy installs the functions' packages first**, and so does provisioning.
   The guide only said `bun install`, which doesn't reach `functions/`: a new
   host's first deploy couldn't compile, and an upgraded one was checked against
