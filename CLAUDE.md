@@ -87,6 +87,13 @@ bun seed-production    # Seed production Firestore (scripts/seed-production.js)
 bun initial-deploy     # First-time deploy bootstrap (scripts/initial-deploy.js)
 ```
 
+**A commit runs the fast checks first** (`.githooks/pre-commit`, installed by `bun install`;
+about 30 s): typechecks, lint and both suites. When it refuses, fix what fails; `--no-verify` is
+never the fix. A commit of `reviews/` alone skips them.
+
+**Name a virta card to a person as a link,** `[#n](https://virta.tosijs.net/?n)`, in replies,
+reports, docs and PR bodies. Commit subjects keep `(board #n)`.
+
 ### Handing work over: a test checklist
 
 Hand a feature or fix the owner will judge over as a checklist, not as a summary in chat
