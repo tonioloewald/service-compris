@@ -1127,6 +1127,56 @@ export async function ensureRequestLogExclusion(projectId, services = UNLOGGED_F
 }
 
 /**
+ * Can this log filter admit `service`'s request log? False only when it plainly
+ * can't: a plain AND of `field="value"` terms, one of which names another kind
+ * of log. Anything cleverer might, and says so.
+ */
+export function mayAdmitRequestLog(filter, service) {
+  const text = String(filter ?? '').trim()
+  if (/\bOR\b|\bNOT\b|!=|!~|[()]|(^|\s)-/.test(text.replace(/\blog_id\([^()]*\)/gi, 'log'))) return true
+  const ours = {
+    'resource.type': ['cloud_run_revision'],
+    'resource.labels.service_name': [service],
+    logname: ['run.googleapis.com%2Frequests', 'run.googleapis.com/requests'],
+  }
+  const terms = [
+    ...[...text.matchAll(/\b([\w.]+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1].toLowerCase(), m[2]]),
+    ...[...text.matchAll(/\blog_id\(\s*"([^"]*)"\s*\)/gi)].map((m) => ['logname', m[1]]),
+  ]
+  return !terms.some(([field, value]) => ours[field] && !ours[field].some((v) => value === v || value.endsWith(`/${v}`)))
+}
+
+/**
+ * Where else these functions' request addresses could be kept, as sentences
+ * for whoever deploys (#4882): the project's own other log sinks, and Hosting's
+ * request log, which someone has to have switched on. Theirs to decide, so this
+ * says and doesn't refuse. A sink of the folder or organisation can take a copy
+ * too, and can't be seen from the project.
+ */
+export async function otherRequestLogs(projectId, services = UNLOGGED_FUNCTIONS, { apiFn = api } = {}) {
+  const said = []
+  const list = await apiFn('GET', `https://logging.googleapis.com/v2/projects/${projectId}/sinks?pageSize=1000`)
+  if (!list.ok) said.push(`can't list the log sinks of ${projectId} (${list.status}), so whether another keeps a copy is unknown`)
+  for (const sink of list.json?.sinks ?? []) {
+    // _Default is made right above. _Required takes audit logs and nothing else.
+    if (sink.disabled || sink.name === '_Default' || sink.name === '_Required') continue
+    const excluded = (service) => (sink.exclusions ?? []).some((e) => !e.disabled && sameFilter(e.filter, requestLogExclusionFilter(service)))
+    const kept = services.filter((service) => !excluded(service) && mayAdmitRequestLog(sink.filter, service))
+    if (kept.length) said.push(`the log sink "${sink.name}" may keep the request log of ${kept.join(' and ')}: exclude it there too (${sink.destination})`)
+  }
+  const hosting = (path) => apiFn('GET', `https://firebasehosting.googleapis.com/v1beta1/${path}`, undefined, { quotaProject: projectId })
+  const sites = await hosting(`projects/${projectId}/sites?pageSize=100`)
+  if (!sites.ok && !serviceDisabled(sites)) said.push(`can't list the Hosting sites of ${projectId} (${sites.status}), so whether Hosting logs requests is unknown`)
+  for (const { name } of sites.json?.sites ?? []) {
+    const id = name.split('/').pop()
+    const config = await hosting(`sites/${id}/config`)
+    if (!config.ok) said.push(`can't read the settings of the Hosting site "${id}" (${config.status}), so whether it logs requests is unknown`)
+    if (config.json?.cloudLoggingEnabled) said.push(`Hosting logs every request to the site "${id}", the address included: a route of it that leads to ${services.join(' or ')} is recorded there`)
+  }
+  return said
+}
+
+/**
  * A Google API answers 403 "has not been used … or it is disabled" for a minute
  * or so after `gcloud services enable` returns (#4855).
  */

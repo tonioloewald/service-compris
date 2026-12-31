@@ -726,7 +726,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/jso
 
 Your schema and access rules are enforced from the moment the install commits.
 Rule changes propagate to every warm instance within seconds, via an epoch
-counter — a revocation does not wait for a cache to expire.
+counter — a revocation does not wait for a cache to expire. (Capabilities and
+procedures do: up to thirty seconds.)
 
 ### Read this before you debug a 404
 
@@ -976,8 +977,11 @@ Your site then calls
     `_Default` log sink, through a predeploy hook
     (`scripts/ensure-log-exclusion.js`), and refuses to deploy when it can't.
     That needs gcloud signed in as someone who may update the project's log
-    sinks (`logging.sinks.update`; owners may). Other sinks aren't checked yet
-    (#4882).
+    sinks (`logging.sinks.update`; owners may);
+  - it also says, without refusing, when another log sink of the project may
+    keep a copy, or when Hosting's own request log is switched on. A sink of
+    your organisation or folder can take one too, and can't be seen from the
+    project.
 - **Not enforced yet:** a `use` that narrows the arguments with `project`
   admits no one, and only `visible` conditions on `url` and `host` are
   evaluated.

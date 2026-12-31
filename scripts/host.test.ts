@@ -555,7 +555,7 @@ describe('every functions deploy makes the outbound log exclusion, or refuses (0
 
   test('the hook: exits 1 without a target or when the sink cannot be made right, 0 when it is', async () => {
     const { run } = await import('./ensure-log-exclusion.js')
-    const quiet = { say: () => undefined, warn: () => undefined }
+    const quiet = { others: async () => [], say: () => undefined, warn: () => undefined }
     expect(await run({ env: {}, ...quiet })).toBe(1)
     expect(await run({ env: { GCLOUD_PROJECT: 'p' }, ensure: async () => { throw new Error('cannot read _Default: 403') }, ...quiet })).toBe(1)
     const asked = []
@@ -565,7 +565,7 @@ describe('every functions deploy makes the outbound log exclusion, or refuses (0
 
   test('a deploy by alias (-P <alias>) asks about the project the alias names, not projects/<alias> (#5116)', async () => {
     const { run } = await import('./ensure-log-exclusion.js')
-    const quiet = { say: () => undefined, warn: () => undefined }
+    const quiet = { others: async () => [], say: () => undefined, warn: () => undefined }
     const rc = { projects: { default: 'prod-123', sandbox: 'sandbox-456' } }
     const asked: string[] = []
     const ensure = async (id: string, fns: string[]) => {
@@ -576,6 +576,83 @@ describe('every functions deploy makes the outbound log exclusion, or refuses (0
       expect(await run({ env: { GCLOUD_PROJECT: target }, rc, ensure, ...quiet })).toBe(0)
     }
     expect(asked).toEqual(['sandbox-456', 'sandbox-456', 'prod-123', 'unlisted-789'])
+  })
+})
+
+describe('where else a request log could be kept (#4882)', () => {
+  const load = () => import('./sandbox-lib.js')
+
+  test('a filter that names another log is quiet; anything that might admit ours is not', async () => {
+    const { mayAdmitRequestLog } = await load()
+    const may = (f: string | undefined) => mayAdmitRequestLog(f, 'outbound')
+    for (const f of [
+      undefined,
+      '',
+      'severity>=WARNING',
+      'resource.type="cloud_run_revision"',
+      'resource.type="cloud_run_revision" AND resource.labels.service_name="outbound"',
+      'logName="projects/p/logs/run.googleapis.com%2Frequests"',
+      'log_id("run.googleapis.com/requests")',
+      'resource.type="gce_instance" OR severity>=ERROR',
+      'NOT resource.type="gce_instance"',
+      '-resource.type="gce_instance"',
+      'resource.type!="gce_instance"',
+      '(resource.type="gce_instance")',
+    ]) {
+      expect([f, may(f)]).toEqual([f, true])
+    }
+    for (const f of [
+      'resource.type="gce_instance"',
+      'resource.type="cloud_run_revision" AND resource.labels.service_name="gen"',
+      'logName="projects/p/logs/cloudaudit.googleapis.com%2Factivity"',
+      'log_id("cloudaudit.googleapis.com/activity") AND severity>=NOTICE',
+    ]) {
+      expect([f, may(f)]).toEqual([f, false])
+    }
+  })
+
+  const project = (sinks: unknown[], logging: Record<string, boolean> = {}) => async (_: string, url: string) => {
+    const site = /sites\/([\w-]+)\/config$/.exec(url)?.[1]
+    if (site) return { ok: true, status: 200, json: { cloudLoggingEnabled: logging[site] } }
+    if (url.includes('firebasehosting')) return { ok: true, status: 200, json: { sites: Object.keys(logging).map((s) => ({ name: `projects/p/sites/${s}` })) } }
+    return { ok: true, status: 200, json: { sinks } }
+  }
+  const said = async (...args: Parameters<typeof project>) => (await load()).otherRequestLogs('p', ['outbound', 'preview'], { apiFn: project(...args) })
+
+  test('the sinks every project has, a disabled one, and one with our exclusions say nothing', async () => {
+    const exclusions = ['outbound', 'preview'].map((s) => ({ name: s, filter: requestLogExclusionFilter(s) }))
+    expect(await said([{ name: '_Default' }, { name: '_Required' }, { name: 'off', disabled: true }, { name: 'made-right', exclusions }], { main: false })).toEqual([])
+  })
+
+  test('another sink, one excluding only half, and Hosting logging are each named', async () => {
+    const out = await said(
+      [{ name: 'all', destination: 'storage.googleapis.com/b' }, { name: 'half', destination: 'd', exclusions: [{ name: 'x', filter: requestLogExclusionFilter('outbound') }] }],
+      { main: true, quiet: false }
+    )
+    expect(out).toHaveLength(3)
+    expect(out[0]).toContain('"all" may keep the request log of outbound and preview')
+    expect(out[1]).toContain('"half" may keep the request log of preview')
+    expect(out[2]).toContain('the site "main"')
+  })
+
+  test('what it could not look at is said, not taken for clean', async () => {
+    const { otherRequestLogs } = await load()
+    const out = await otherRequestLogs('p', ['outbound'], { apiFn: async () => ({ ok: false, status: 403, json: {} }) })
+    expect(out.map((line) => line.split(',')[0])).toEqual(["can't list the log sinks of p (403)", "can't list the Hosting sites of p (403)"])
+    // A project that never enabled Hosting has no site to log.
+    const none = async (_: string, url: string) =>
+      url.includes('firebasehosting') ? { ok: false, status: 403, json: { error: { details: [{ reason: 'SERVICE_DISABLED' }] } } } : { ok: true, status: 200, json: {} }
+    expect(await otherRequestLogs('p', ['outbound'], { apiFn: none })).toEqual([])
+  })
+
+  test('the hook says them and deploys anyway, even when it cannot look', async () => {
+    const { run } = await import('./ensure-log-exclusion.js')
+    const warned: string[] = []
+    const go = (others: () => Promise<string[]>) =>
+      run({ env: { GCLOUD_PROJECT: 'p' }, ensure: async () => ({ present: [], added: [] }), others, say: () => undefined, warn: (m: string) => warned.push(m) })
+    expect(await go(async () => ['a sink'])).toBe(0)
+    expect(await go(async () => { throw new Error('offline') })).toBe(0)
+    expect(warned).toEqual(['   !!  a sink', "   !!  can't check for other request logs: offline"])
   })
 })
 

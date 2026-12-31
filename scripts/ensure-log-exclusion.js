@@ -18,7 +18,7 @@
 import * as lib from './sandbox-lib.js'
 
 /** The hook, injectable for tests. Returns the exit code. */
-export async function run({ env = process.env, rc = lib.readRc(), ensure = lib.ensureRequestLogExclusion, say = console.log, warn = console.error } = {}) {
+export async function run({ env = process.env, rc = lib.readRc(), ensure = lib.ensureRequestLogExclusion, others = lib.otherRequestLogs, say = console.log, warn = console.error } = {}) {
   const projectId = lib.deployTargetId(env.GCLOUD_PROJECT, rc)
   if (!projectId) {
     warn('ensure-log-exclusion: GCLOUD_PROJECT is not set; run this as a firebase predeploy hook')
@@ -28,6 +28,10 @@ export async function run({ env = process.env, rc = lib.readRc(), ensure = lib.e
     const { present, added } = await ensure(projectId, lib.UNLOGGED_FUNCTIONS)
     for (const f of present) say(`   ok  ${f}: request log excluded at the _Default sink`)
     for (const f of added) say(`   excluded ${f}'s request log at the _Default sink`)
+    // Said, not refused: whoever made that sink decides, and a deploy that only
+    // failed to look must not stop.
+    const elsewhere = await others(projectId, lib.UNLOGGED_FUNCTIONS).catch((e) => [`can't check for other request logs: ${e instanceof Error ? e.message : e}`])
+    for (const line of elsewhere) warn(`   !!  ${line}`)
     return 0
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)

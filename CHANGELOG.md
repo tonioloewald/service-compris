@@ -122,6 +122,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   a revocation takes effect within thirty seconds, and made-up names can't push
   a real grant out or grow without limit. Counting hosts for the per-host limit
   no longer scans every one of them on a busy instance.
+- **A deploy says where else `/outbound`'s and `preview`'s request addresses could
+  be kept** (#4882): the project's other log sinks, and Hosting's request log
+  when it is on.
 - **A deploy installs the functions' packages first**, and so does provisioning.
   The guide only said `bun install`, which doesn't reach `functions/`: a new
   host's first deploy couldn't compile, and an upgraded one was checked against
