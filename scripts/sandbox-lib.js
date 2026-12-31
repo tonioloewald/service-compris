@@ -543,12 +543,18 @@ export const token = () =>
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim()
 
-export async function api(method, url, body) {
+/**
+ * `quotaProject`: for an API that wants to know whose call it is (Hosting,
+ * Identity Toolkit). Without it, a person's gcloud login gets SERVICE_DISABLED
+ * about gcloud's own project, which says nothing about the one asked about.
+ */
+export async function api(method, url, body, { quotaProject } = {}) {
   const res = await fetch(url, {
     method,
     headers: {
       Authorization: `Bearer ${token()}`,
       'Content-Type': 'application/json',
+      ...(quotaProject ? { 'x-goog-user-project': quotaProject } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -1300,8 +1306,18 @@ export function preDeployRefusals({ projectId, productionId, marker, alias, iOwn
   return refusals
 }
 
-/** Is this API answer a service that was never enabled? Nothing can exist behind it. */
-const serviceDisabled = (res) => res.status === 403 && /SERVICE_DISABLED|has not been used|is disabled/.test(JSON.stringify(res.json ?? {}))
+/** The project gcloud calls from when a call names none. */
+const GCLOUD_PROJECT_NUMBER = '32555940559'
+
+/**
+ * Is this API answer a service that was never enabled? Nothing can exist behind
+ * it. Only when it is about the project asked about: about gcloud's own, it is
+ * no answer, and it once let a live site pass for an empty project (#6245).
+ */
+const serviceDisabled = (res) => {
+  const said = JSON.stringify(res.json ?? {})
+  return res.status === 403 && /SERVICE_DISABLED|has not been used|is disabled/.test(said) && !said.includes(GCLOUD_PROJECT_NUMBER)
+}
 
 /**
  * What an own-project provisioning must know about a project before it writes
@@ -1318,8 +1334,8 @@ export async function ownProjectEvidence(projectId, { apiFn = api } = {}) {
       evidence[name] = { unknown: String(e.message ?? e).slice(0, 120) }
     }
   }
-  const read = async (method, url, body) => {
-    const res = await apiFn(method, url, body)
+  const read = async (method, url, body, options) => {
+    const res = await apiFn(method, url, body, options)
     if (res.ok) return res
     if (res.status === 404 || serviceDisabled(res)) return null
     throw new Error(`${res.status} from ${url.split('?')[0]}`)
@@ -1359,7 +1375,7 @@ export async function ownProjectEvidence(projectId, { apiFn = api } = {}) {
     return { found: names.length > 0, where: names.slice(0, 5).join(', ') }
   })
   await look('hosting', async () => {
-    const res = await read('GET', `https://firebasehosting.googleapis.com/v1beta1/sites/${projectId}/releases?pageSize=1`)
+    const res = await read('GET', `https://firebasehosting.googleapis.com/v1beta1/sites/${projectId}/releases?pageSize=1`, undefined, { quotaProject: projectId })
     return { found: (res?.json?.releases ?? []).length > 0 }
   })
   await look('bucket', async () => {

@@ -385,6 +385,24 @@ describe('an own-project provisioning needs a project that is ours or empty (0.6
     expect(e.functions.unknown).toContain('500')
     expect(ownProjectRefusal(e, 'x')).toContain('could not check functions')
   })
+
+  test("\"disabled\" about gcloud's own project is not an absence: a project holding only a live site is refused (#6245)", async () => {
+    const about = (consumer: string) => ({
+      ok: false,
+      status: 403,
+      json: { error: { details: [{ reason: 'SERVICE_DISABLED', metadata: { consumer: `projects/${consumer}`, service: 'firebasehosting.googleapis.com' } }] } },
+    })
+    const nothing = { ok: false, status: 404, json: {} }
+    const live = { ok: true, status: 200, json: { releases: [{ name: 'r1' }] } }
+    // Hosting as Google answers it: only a call that names a quota project is about that project.
+    const project = (hosting: unknown) => async (_m: string, url: string, _b?: unknown, o?: { quotaProject?: string }) =>
+      !url.includes('firebasehosting') ? nothing : o?.quotaProject === 'p' ? hosting : about('32555940559')
+    expect((await ownProjectEvidence('p', { apiFn: project(live) })).hosting).toEqual({ found: true })
+    expect((await ownProjectEvidence('p', { apiFn: project(about('123')) })).hosting).toEqual({ found: false })
+    // And if such an answer still comes, it is unknown, so refused.
+    const e = await ownProjectEvidence('p', { apiFn: project(about('32555940559')) })
+    expect(ownProjectRefusal(e, 'x')).toContain('could not check a Hosting release')
+  })
 })
 
 describe('the deploy checks, as both scripts call them (0.6.0 re-review MD)', () => {

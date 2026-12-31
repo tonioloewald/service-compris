@@ -114,6 +114,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.
+- **Provisioning no longer mistakes a project with only a website for an empty
+  one** (#6245). The check asked about Hosting in a way Google answers with
+  "disabled" whatever is there, so a live static site would have been deployed
+  over. Since 0.6.0. Without `--shared`, any project with a site is refused now.
 - **`/outbound` and `/run` remember grants the same way** (#4886): an install or
   a revocation takes effect within thirty seconds, and made-up names can't push
   a real grant out or grow without limit. Counting hosts for the per-host limit
