@@ -1354,8 +1354,8 @@ tags into your site's own page.
    `functions/.env.<alias>`. The page is the site's `/`, read without following
    redirects: your static `index.html`, which Hosting serves there before any
    rewrite (`/`, not `/index.html`, which `cleanUrls` redirects). Don't rewrite
-   `/` to the preview function: it refuses its own page read (508), so the
-   preview would be a 502, never a loop.
+   `/` to the preview function: it refuses to read itself, so every preview
+   would be a 503, never a loop.
 2. **Declare the route** in your manifest, naming a procedure:
 
    ```json
@@ -1399,6 +1399,10 @@ tags into your site's own page.
   procedure that fails or returns no title, a feed that won't read, a client
   over the rate limit, or no answer within six seconds. Never an error page or a
   redirect. Without SITE_HOST, the function answers 503.
+- **After a site deploy,** the next preview carries the new page: the host asks
+  the site each time whether its page has changed (`If-None-Match`, which
+  Firebase Hosting answers). When the site doesn't answer, the last page is
+  served for up to five minutes, and the CDN keeps it for thirty seconds.
 - **No record:** the function's request log is excluded at the project's log
   sink, as `/outbound`'s is, and it logs the route and the procedure, never the
   query.

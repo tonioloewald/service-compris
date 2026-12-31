@@ -98,6 +98,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   paired signed in. Now the account stays disabled until all of it is done, and
   the next code finishes it. An account an administrator disabled stays so. One
   already stuck this way must be enabled by hand, in the Firebase console.
+- **A link preview never carries the site's previous release** (#4993). Its page
+  was kept for five minutes and then by the CDN for an hour, so after a site
+  deploy a shared link could open a page whose scripts were gone, which is
+  blank. Now the site is asked each time whether its page has changed.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.

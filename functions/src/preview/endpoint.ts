@@ -10,7 +10,11 @@
  *
  * - **The page is the site's own,** read from `https://<SITE_HOST>/` (the
  *   host's configured address, never one from the request), no redirects
- *   followed, and cached for five minutes. Without SITE_HOST the function
+ *   followed, and kept, but never served without asking the site whether it
+ *   has changed: a page from before the site's last deploy names scripts that
+ *   may be gone, and the CDN would keep it for an hour (#4993). If the site
+ *   doesn't answer, the page it last gave is served for up to five minutes, and
+ *   cached for thirty seconds. Without SITE_HOST the function
  *   answers 503: it has no page. `/`, not `/index.html`: with Hosting's
  *   common `cleanUrls`, /index.html answers 301 to / (found on the first app
  *   to use this). Hosting serves a static index.html for / before any rewrite.
@@ -50,7 +54,8 @@ import { feedReader } from './feed-reader'
 
 /** The whole run, feed read included; past it, the plain page. */
 export const PREVIEW_TIMEOUT_MS = 6_000
-const PAGE_TTL_MS = 5 * 60_000
+/** How long a page is served after the site last confirmed it, when the site doesn't answer. */
+const PAGE_UNCONFIRMED_MS = 5 * 60_000
 /** The query the page read carries, so this function knows its own read. */
 export const PAGE_MARKER = '__preview'
 const PAGE_MAX_BYTES = 1_000_000
@@ -83,26 +88,53 @@ interface Route {
   declaration: PreviewDeclaration
 }
 
+/** The site's page, and whether the site just said it is current. */
+interface Page {
+  html: string
+  confirmed: boolean
+}
+
 export function previewHandler(deps: PreviewDeps): Handler {
   const now = deps.now ?? Date.now
-  let page: { origin: string; at: number; html: Promise<string> } | null = null
+  let kept: { origin: string; html: string; etag: string | null; confirmedAt: number } | null = null
+  let reading: { origin: string; page: Promise<Page> } | null = null
   let routes: { at: number; grants: Promise<Grant[]> } | null = null
 
-  const pageFor = (origin: string): Promise<string> => {
-    const at = now()
-    if (page && page.origin === origin && at - page.at < PAGE_TTL_MS) return page.html
-    const html = (async () => {
-      // No redirects: one could drop the marker on its way to a rewrite here.
-      const res = await fetchPublic(`${origin}/?${PAGE_MARKER}=page`, { ...deps.fetchOptions, ports: [443], maxRedirects: 0, timeoutMs: 5_000 })
+  const readPage = async (origin: string): Promise<Page> => {
+    const had = kept?.origin === origin ? kept : null
+    try {
+      const res = await fetchPublic(`${origin}/?${PAGE_MARKER}=page`, {
+        ...deps.fetchOptions,
+        ports: [443],
+        // One could drop the marker on its way to a rewrite here.
+        maxRedirects: 0,
+        // With a page to fall back on, don't spend an unfurler's patience on a slow site.
+        timeoutMs: had ? 2_000 : 5_000,
+        ...(had?.etag ? { headers: { 'if-none-match': had.etag } } : {}),
+      })
+      if (had && res.status === 304) {
+        had.confirmedAt = now()
+        return { html: had.html, confirmed: true }
+      }
       if (!res.ok) throw new Error(`the site's page answered ${res.status}`)
-      return readCapped(res, PAGE_MAX_BYTES)
-    })()
-    page = { origin, at, html }
-    // A failed read is not kept: the next request tries again.
-    html.catch(() => {
-      if (page?.html === html) page = null
+      const html = await readCapped(res, PAGE_MAX_BYTES)
+      kept = { origin, html, etag: res.headers.get('etag'), confirmedAt: now() }
+      return { html, confirmed: true }
+    } catch (e) {
+      if (!had || now() - had.confirmedAt >= PAGE_UNCONFIRMED_MS) throw e
+      log.warn(`preview: the site didn't say whether its page has changed (${e instanceof Error ? e.name : typeof e}), so the last one is served`)
+      return { html: had.html, confirmed: false }
+    }
+  }
+
+  /** Requests that arrive together share one read. */
+  const pageFor = (origin: string): Promise<Page> => {
+    if (reading?.origin === origin) return reading.page
+    const page = readPage(origin).finally(() => {
+      if (reading?.page === page) reading = null
     })
-    return html
+    reading = { origin, page }
+    return page
   }
 
   const liveGrants = (): Promise<Grant[]> => {
@@ -213,8 +245,9 @@ export function previewHandler(deps: PreviewDeps): Handler {
       return
     }
     let html: string
+    let confirmed: boolean
     try {
-      html = await pageFor(origin)
+      ;({ html, confirmed } = await pageFor(origin))
     } catch (e) {
       log.error(`preview: the site's page could not be read (${e instanceof Error ? e.name : typeof e})`)
       cantShow(res)
@@ -240,8 +273,9 @@ export function previewHandler(deps: PreviewDeps): Handler {
     }
     const { preview, passing } = described
     const written = preview ? withPreview(html, preview, `${origin}${req.originalUrl || req.url || path}`) : null
-    if (written) send(written, PREVIEW_CACHE)
-    else send(html, passing ? BRIEF_CACHE : PLAIN_CACHE)
+    // A page the site didn't confirm may be from before a deploy: not for long.
+    if (written) send(written, confirmed ? PREVIEW_CACHE : BRIEF_CACHE)
+    else send(html, passing || !confirmed ? BRIEF_CACHE : PLAIN_CACHE)
   }
 }
 

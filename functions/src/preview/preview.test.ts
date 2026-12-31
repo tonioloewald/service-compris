@@ -389,6 +389,82 @@ describe('GET /play: the site page with its preview', () => {
     expect(fetched[0]).toBe('https://site.example/?__preview=page')
   })
 
+  describe("a page from before the site's last deploy is not served (#4993)", () => {
+    const HOUR = 'public, max-age=300, s-maxage=3600'
+    const BRIEF = 'public, max-age=30, s-maxage=30'
+    const release = (n: number) => INDEX.replace('</head>', `<script src="/app-${n}.js"></script></head>`)
+    /** A site as Hosting serves it: an ETag for each release, and 304 to whoever has it. */
+    function hosted({ etags = true } = {}) {
+      forgetOutboundLimits()
+      const state = { release: 1, up: true, at: 1_800_000_000_000 }
+      const asked: Array<[string | undefined, number]> = []
+      const feed = net({ [FEED_URL]: { body: RSS, headers: { 'content-type': 'application/rss+xml' } } })
+      const handler = previewHandler({
+        store: { query: async () => [{ path: 'grant/x', exists: true, data: grant() }] } as never,
+        siteHost: () => 'site.example',
+        feeds: feedReader({ fetchOptions: feed.fetchOptions as never }),
+        now: () => state.at,
+        fetchOptions: {
+          lookup: async () => ['93.184.216.34'],
+          fetch: async (_url: string, init: { headers?: Record<string, string> }) => {
+            const has = init.headers?.['if-none-match']
+            const answer = (status: number, body: string | null) => {
+              asked.push([has, status])
+              return new Response(body, { status, headers: etags ? { etag: `"r${state.release}"` } : {} })
+            }
+            if (!state.up) return answer(503, 'down')
+            return has === `"r${state.release}"` ? answer(304, null) : answer(200, release(state.release))
+          },
+        } as never,
+      })
+      const get = async () => {
+        const r = await call(handler, { query: episode })
+        return [/app-(\d)\.js/.exec(String(r.body))?.[1], r.headers['cache-control'], String(r.body).includes('og:image')]
+      }
+      return { state, asked, get, handler }
+    }
+
+    test('the next request after a deploy has the new page; until then the site only says it is unchanged', async () => {
+      const { state, asked, get } = hosted()
+      expect(await get()).toEqual(['1', HOUR, true])
+      expect(await get()).toEqual(['1', HOUR, true])
+      state.release = 2
+      expect(await get()).toEqual(['2', HOUR, true])
+      expect(await get()).toEqual(['2', HOUR, true])
+      expect(asked).toEqual([[undefined, 200], ['"r1"', 304], ['"r1"', 200], ['"r2"', 304]])
+    })
+
+    test('a site that names no version is read again each time, never assumed unchanged', async () => {
+      const { state, get } = hosted({ etags: false })
+      expect((await get())[0]).toBe('1')
+      state.release = 2
+      expect((await get())[0]).toBe('2')
+    })
+
+    test('a site that does not answer: the last page, kept briefly by the CDN, for five minutes', async () => {
+      const { state, get, handler } = hosted()
+      await get()
+      // "Unchanged" confirms it as much as sending it does.
+      state.at += 240_000
+      await get()
+      state.up = false
+      state.at += 299_000
+      expect(await get()).toEqual(['1', BRIEF, true])
+      // Counted from when the site last confirmed it, not from when it was last served.
+      state.at += 2_000
+      const r = await call(handler, { query: episode })
+      expect([r.status, r.body]).toEqual(CANT_SHOW)
+      state.up = true
+      expect(await get()).toEqual(['1', HOUR, true])
+    })
+
+    test('requests that arrive together ask once', async () => {
+      const { asked, get } = hosted()
+      await Promise.all([get(), get(), get()])
+      expect(asked).toHaveLength(1)
+    })
+  })
+
   test('its own page read, sent back here by a rewrite, is refused at once and reads nothing', async () => {
     const { handler, fetched } = site()
     const r = await call(handler, { path: '/', query: { __preview: 'page' } })

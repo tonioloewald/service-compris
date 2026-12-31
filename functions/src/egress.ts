@@ -163,7 +163,7 @@ export async function checkPublicUrl(
 }
 
 /** What a caller-chosen fetch is told about the address it must connect to. */
-export type PinnedFetch = (url: string, init: { redirect: 'manual'; signal: AbortSignal }, address: string) => Promise<Response>
+export type PinnedFetch = (url: string, init: { redirect: 'manual'; signal: AbortSignal; headers?: Record<string, string> }, address: string) => Promise<Response>
 
 const NULL_BODY_STATUS = new Set([101, 204, 205, 304])
 
@@ -212,7 +212,7 @@ export const pinnedFetch: PinnedFetch = (url, init, address) =>
       {
         method: 'GET',
         signal: init.signal,
-        headers: { accept: '*/*', 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'tosijs-platform' },
+        headers: { accept: '*/*', 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'tosijs-platform', ...init.headers },
         lookup: (_host: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
           if (options?.all) callback(null, [{ address, family }])
           else callback(null, address, family)
@@ -249,6 +249,8 @@ export interface FetchPublicOptions {
   timeoutMs?: number
   /** For each hop, its body included (a hop's body is read under its signal). */
   hopTimeoutMs?: number
+  /** Request headers for the URL named, never for a redirect, which may lead to another host. */
+  headers?: Record<string, string>
   /** The only ports a URL or a redirect may name (default: any). */
   ports?: readonly number[]
   /**
@@ -266,7 +268,7 @@ export class EgressRefused extends Error {}
  * URL, and every redirect it leads to, is a public address.
  */
 export async function fetchPublic(url: string, options: FetchPublicOptions = {}): Promise<Response> {
-  const { lookup = systemLookup, fetch: fetchImpl = pinnedFetch, maxRedirects = 3, timeoutMs = 15_000, hopTimeoutMs, ports, hopPolicy } = options
+  const { lookup = systemLookup, fetch: fetchImpl = pinnedFetch, maxRedirects = 3, timeoutMs = 15_000, hopTimeoutMs, headers, ports, hopPolicy } = options
   const total = AbortSignal.timeout(timeoutMs)
   let current = url
   for (let hop = 0; ; hop++) {
@@ -275,7 +277,7 @@ export async function fetchPublic(url: string, options: FetchPublicOptions = {})
     const refused = hopPolicy?.(new URL(current), hop)
     if (refused) throw new EgressRefused(refused)
     const signal = hopTimeoutMs ? AbortSignal.any([total, AbortSignal.timeout(hopTimeoutMs)]) : total
-    const response = await fetchImpl(current, { redirect: 'manual', signal }, checked.address)
+    const response = await fetchImpl(current, { redirect: 'manual', signal, ...(hop === 0 && headers ? { headers } : {}) }, checked.address)
     const location = response.headers.get('location')
     if (response.status < 300 || response.status >= 400 || !location) return response
     if (hop >= maxRedirects) throw new EgressRefused(`more than ${maxRedirects} redirects`)

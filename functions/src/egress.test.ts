@@ -111,6 +111,17 @@ describe('fetching follows redirects only to public addresses', () => {
     expect(asked.length).toBe(3)
   })
 
+  test('headers go to the URL named, and never on to where it redirects', async () => {
+    const sent: Array<[string, unknown]> = []
+    const { fetchImpl } = scripted({ 'https://public.example/a': redirect('https://other.example/c'), 'https://other.example/c': new Response('there') })
+    const watched: typeof fetchImpl = (url, init, address) => {
+      sent.push([url, init.headers])
+      return fetchImpl(url, init, address)
+    }
+    await fetchPublic('https://public.example/a', { lookup, fetch: watched, headers: { 'if-none-match': '"v1"' } })
+    expect(sent).toEqual([['https://public.example/a', { 'if-none-match': '"v1"' }], ['https://other.example/c', undefined]])
+  })
+
   test('a redirect loop ends', async () => {
     const { fetchImpl } = scripted({ 'https://public.example/a': redirect('/a') })
     await expect(fetchPublic('https://public.example/a', { lookup, fetch: fetchImpl })).rejects.toThrow('redirects')
@@ -191,6 +202,9 @@ describe('the connection goes to the address that was checked (DNS rebinding, #4
       } else if (req.url === '/empty') {
         res.writeHead(204)
         res.end()
+      } else if (req.headers['if-none-match'] === '"v1"') {
+        res.writeHead(304)
+        res.end()
       } else {
         res.writeHead(200, { 'content-type': 'text/plain', 'x-two': ['a', 'b'] })
         res.end('pinned')
@@ -210,6 +224,9 @@ describe('the connection goes to the address that was checked (DNS rebinding, #4
       expect(gz.headers.get('content-encoding')).toBeNull()
       const empty = await pinnedFetch(`http://rebind.invalid:${port}/empty`, init, '127.0.0.1')
       expect([empty.status, empty.body]).toEqual([204, null])
+      // A header the caller asks for is sent (#4993).
+      const unchanged = await pinnedFetch(`http://rebind.invalid:${port}/`, { ...init, headers: { 'if-none-match': '"v1"' } }, '127.0.0.1')
+      expect([unchanged.status, unchanged.body]).toEqual([304, null])
     } finally {
       server.close()
     }
