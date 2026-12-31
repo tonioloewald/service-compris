@@ -253,12 +253,29 @@ describe('GET /outbound', () => {
 
   test('a condition on the arguments that anyone can meet still makes a public answer', async () => {
     // The CDN keys on the URL, which carries the arguments, so a condition on
-    // them is the same for every caller. Only a role makes an answer private.
+    // them is the same for every caller. Only a role, needed anywhere on the
+    // way, makes an answer private.
     const conditional = { ...FEEDS, access: [{ role: 'public', use: { visible: { field: 'host', op: 'eq' as const, value: 'feeds.example' } } }] }
     const { handler } = harness({ [FEED_URL]: { body: RSS } }, { capabilities: { 'rss:feeds': conditional } })
     const r = await call(handler, { capability: 'rss:feeds', url: FEED_URL })
     expect(r.status).toBe(200)
     expect(r.headers['cache-control']).toBe('public, max-age=300, s-maxage=900')
+  })
+
+  test('a redirect only a role may follow makes the answer private, though anyone may ask for the first address (#4912)', async () => {
+    const moved = 'https://members.example/show.xml'
+    const at = (host: string) => ({ visible: { field: 'host', op: 'eq' as const, value: host } })
+    const cache = async (access: unknown[]) => {
+      const { handler } = harness(
+        { [FEED_URL]: { status: 302, headers: { location: moved } }, [moved]: { body: RSS } },
+        { capabilities: { 'rss:feeds': { ...FEEDS, access } } as never, caller: { ...READER, roles: ['author'] } as never }
+      )
+      const r = await call(handler, { capability: 'rss:feeds', url: FEED_URL })
+      return [r.status, r.headers['cache-control']]
+    }
+    const first = { role: 'public', use: at('feeds.example') }
+    expect(await cache([first, { role: 'author', use: 'ALL' }])).toEqual([200, 'private, max-age=300'])
+    expect(await cache([first, { role: 'public', use: at('members.example') }])).toEqual([200, 'public, max-age=300, s-maxage=900'])
   })
 
   test('only GET, answered by our code with Allow: GET (what the deploy check looks for)', async () => {

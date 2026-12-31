@@ -268,6 +268,15 @@ describe('serving the platform from a data directory', () => {
         // Exact (#5070): the egress rule that refused it goes to the log only.
         expect([url, res.status, await res.json()]).toEqual([url, 400, { error: 'bad-request', message: "that URL can't be fetched" }])
       }
+      // An escape in the address is the address's (#5072): decoded a second time,
+      // the first was refused as invalid and the second was a 500.
+      for (const path of ['a%20b.json', '%E0', '100%']) {
+        const url = `http://127.0.0.1:${inside.port}/${path}`
+        const res = await fetch(`${fn('cachedQuery')}?url=${encodeURIComponent(url)}`, {
+          headers: { 'X-Forwarded-For': '198.51.100.42', Authorization: `Bearer ${owner}` },
+        })
+        expect([path, res.status, (await res.json()).message]).toEqual([path, 400, "that URL can't be fetched"])
+      }
     } finally {
       inside.stop(true)
     }

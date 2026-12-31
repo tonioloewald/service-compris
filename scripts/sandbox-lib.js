@@ -1420,9 +1420,18 @@ export async function ownProjectEvidence(projectId, { apiFn = api } = {}) {
   })
   evidence.sharedMarkers = evidence.data?.unknown ? { unknown: evidence.data.unknown } : { markers: sharedMarkers }
   await look('functions', async () => {
-    const res = await read('GET', `https://cloudfunctions.googleapis.com/v2/projects/${projectId}/locations/-/functions?pageSize=50`)
-    const names = (res?.json?.functions ?? []).map((f) => f.name.split('/').slice(-3).join('/'))
-    return { found: names.length > 0, where: names.slice(0, 5).join(', ') }
+    const all = []
+    let pageToken = ''
+    do {
+      const res = await read('GET', `https://cloudfunctions.googleapis.com/v2/projects/${projectId}/locations/-/functions?pageSize=500${pageToken ? `&pageToken=${pageToken}` : ''}`)
+      all.push(...(res?.json?.functions ?? []))
+      pageToken = res?.json?.nextPageToken ?? ''
+    } while (pageToken)
+    const where = (f) => f.name.split('/').slice(-3).join('/')
+    const ours = new Set([...PLATFORM_FUNCTIONS, ...SITE_FUNCTIONS])
+    // In the codebase a host that owns its project deploys, which deletes what its source lacks.
+    const others = all.filter((f) => (f.labels?.['firebase-functions-codebase'] ?? 'default') === 'default' && !ours.has(f.name.split('/').pop()))
+    return { found: all.length > 0, where: all.slice(0, 5).map(where).join(', '), others: others.map(where) }
   })
   await look('hosting', async () => {
     const res = await read('GET', `https://firebasehosting.googleapis.com/v1beta1/sites/${projectId}/releases?pageSize=1`, undefined, { quotaProject: projectId })
@@ -1457,9 +1466,10 @@ export function ownProjectRefusal(evidence, alias) {
     return marker.alias === alias ? null : `its (default) database is host "${marker.alias ?? 'unnamed'}"'s, not "${alias}"'s`
   }
   // This host, converting from shared mode to owning its project (#4905): its
-  // marker is in its old named database. Its functions are its own and the
-  // Hosting is the app's; the data must be in that database alone ((default),
-  // which will receive it, empty), and the default bucket empty.
+  // marker is in its old named database. The Hosting is the app's; the data must
+  // be in that database alone ((default), which will receive it, empty), the
+  // default bucket empty, and the default codebase without functions but the
+  // platform's: deploying to it deletes any other (D31, #4995).
   const from = conversionFrom(evidence, alias)
   if (from) {
     if (evidence.data?.unknown) return `could not check data in its databases (${evidence.data.unknown})`
@@ -1467,6 +1477,9 @@ export function ownProjectRefusal(evidence, alias) {
     if (elsewhere.length) return `host "${alias}" is converting from its database ${from}, but other databases hold data: ${elsewhere.join(', ')}`
     if (evidence.bucket?.unknown) return `could not check its default bucket (${evidence.bucket.unknown})`
     if (evidence.bucket?.found) return `host "${alias}" is converting from its database ${from}, but the default bucket already holds objects (${evidence.bucket.where})`
+    if (evidence.functions?.unknown) return `could not check its functions (${evidence.functions.unknown})`
+    const others = evidence.functions?.others ?? []
+    if (others.length) return `host "${alias}" is converting to own this project, but functions that aren't the platform's run in its default codebase, and a deploy would delete them: ${others.join(', ')}`
     return null
   }
   const problems = []

@@ -329,6 +329,13 @@ export async function readThroughCapability(input: {
   const maxBytes = Math.min(cap.maxBytes, input.maxBytes ?? cap.maxBytes)
   const hopTimeoutMs = Math.min(OUTBOUND_HOP_TIMEOUT_MS, input.hopTimeoutMs ?? OUTBOUND_HOP_TIMEOUT_MS)
   const timeoutMs = Math.min((OUTBOUND_MAX_REDIRECTS + 1) * OUTBOUND_HOP_TIMEOUT_MS, input.timeoutMs ?? Infinity)
+  // Of every address on the way, not only the first: a redirect only a role may
+  // follow leads to an answer that isn't anyone's (#4912).
+  let anyoneCould = admits(cap, null, { url: href, host })
+  const followed = (next: URL): string | null => {
+    anyoneCould &&= admits(cap, null, { url: next.toString(), host: next.hostname.toLowerCase() })
+    return hopRefusal(capability, cap, who, next, now())
+  }
   let upstream: Response
   let body: Buffer
   try {
@@ -339,7 +346,7 @@ export async function readThroughCapability(input: {
       // host pin, the access rules (with the hop's own url and host), what
       // the declaration refuses, and the per-host limit (0.7.0 review M2).
       // Hop 0 was checked above, with answers of its own.
-      hopPolicy: (next, hop) => (hop === 0 ? null : hopRefusal(capability, cap, who, next, now())),
+      hopPolicy: (next, hop) => (hop === 0 ? null : followed(next)),
       maxRedirects: OUTBOUND_MAX_REDIRECTS,
       hopTimeoutMs,
       timeoutMs,
@@ -366,7 +373,7 @@ export async function readThroughCapability(input: {
 
   const format = sniffFeed(body)
   if (!format || !cap.accept.includes(format)) return refusal(415, 'unsupported-type', `not ${cap.accept.join(' or ')}`)
-  return { ok: true, body, format, contentType: upstream.headers.get('content-type'), anyoneCould: admits(cap, null, { url: href, host }) }
+  return { ok: true, body, format, contentType: upstream.headers.get('content-type'), anyoneCould }
 }
 
 export const handleOutbound: Handler = outboundHandler({ store: dataStore })

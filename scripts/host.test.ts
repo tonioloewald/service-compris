@@ -364,6 +364,9 @@ describe('an own-project provisioning needs a project that is ours or empty (0.6
     // Data anywhere else, (default) included, or objects already in the default bucket: refused.
     expect(ownProjectRefusal({ ...converting, data: { found: true, where: '', databases: ['cloud', '(default)'] } }, 'longtime')).toContain('other databases hold data: (default)')
     expect(ownProjectRefusal({ ...converting, bucket: { found: true, where: 'b' } }, 'longtime')).toContain('default bucket already holds')
+    // Another's functions in the codebase it would deploy, or not knowing: refused (#4995).
+    expect(ownProjectRefusal({ ...converting, functions: { found: true, where: '', others: ['europe-west1/functions/feed'] } }, 'longtime')).toContain('would delete them: europe-west1/functions/feed')
+    expect(ownProjectRefusal({ ...converting, functions: { unknown: '500' } }, 'longtime')).toContain('could not check its functions')
     expect(ownProjectRefusal({ ...converting, data: { unknown: '500' }, sharedMarkers: { markers: [{ database: 'cloud', alias: 'longtime' }] } }, 'longtime')).toContain('could not check')
   })
 
@@ -384,6 +387,19 @@ describe('an own-project provisioning needs a project that is ours or empty (0.6
     expect(e.data.found).toBe(false)
     expect(e.functions.unknown).toContain('500')
     expect(ownProjectRefusal(e, 'x')).toContain('could not check functions')
+  })
+
+  test("the evidence names another's functions in the default codebase, on every page; a codebase of its own is not in the way (#4995)", async () => {
+    const f = (id: string, codebase?: string) => ({ name: `projects/p/locations/r/functions/${id}`, ...(codebase ? { labels: { 'firebase-functions-codebase': codebase } } : {}) })
+    const pages: Record<string, unknown> = {
+      '': { functions: [f('doc'), f('doc', 'sync'), f('theirs', 'app')], nextPageToken: 't2' },
+      t2: { functions: [f('feed'), f('blogPosts', 'default')] },
+    }
+    const apiFn = async (_m: string, url: string) =>
+      url.includes('cloudfunctions') ? { ok: true, status: 200, json: pages[new URL(url).searchParams.get('pageToken') ?? ''] } : { ok: false, status: 404, json: {} }
+    const e = await ownProjectEvidence('p', { apiFn })
+    expect(e.functions.found).toBe(true)
+    expect(e.functions.others).toEqual(['r/functions/feed', 'r/functions/blogPosts'])
   })
 
   test("\"disabled\" about gcloud's own project is not an absence: a project holding only a live site is refused (#6245)", async () => {
@@ -619,9 +635,9 @@ describe('where else a request log could be kept (#4882)', () => {
   }
   const said = async (...args: Parameters<typeof project>) => (await load()).otherRequestLogs('p', ['outbound', 'preview'], { apiFn: project(...args) })
 
-  test('the sinks every project has, a disabled one, and one with our exclusions say nothing', async () => {
+  test('the sinks every project has, a disabled one, one with our exclusions and one for another log say nothing', async () => {
     const exclusions = ['outbound', 'preview'].map((s) => ({ name: s, filter: requestLogExclusionFilter(s) }))
-    expect(await said([{ name: '_Default' }, { name: '_Required' }, { name: 'off', disabled: true }, { name: 'made-right', exclusions }], { main: false })).toEqual([])
+    expect(await said([{ name: '_Default' }, { name: '_Required' }, { name: 'off', disabled: true }, { name: 'made-right', exclusions }, { name: 'vms', filter: 'resource.type="gce_instance"' }], { main: false })).toEqual([])
   })
 
   test('another sink, one excluding only half, and Hosting logging are each named', async () => {

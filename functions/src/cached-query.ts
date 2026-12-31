@@ -145,7 +145,8 @@ export const handleCachedQuery: Handler = async (req, res) => {
 
   const { query } = req
 
-  const url = decodeURIComponent(String(query.url))
+  // Decoded already, by whatever parsed the query (#5072).
+  const url = String(query.url ?? '')
 
   if (!url || !SIMPLE_URL_CHECK.test(url)) {
     res

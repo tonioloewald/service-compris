@@ -118,6 +118,12 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   one** (#6245). The check asked about Hosting in a way Google answers with
   "disabled" whatever is there, so a live static site would have been deployed
   over. Since 0.6.0. Without `--shared`, any project with a site is refused now.
+- **`/cachedQuery` reads its `url` as sent** (#5072). It was decoded twice, so an
+  address holding `%20` was refused and one with a stray `%` was a 500.
+- **`/outbound` calls an answer public only when anyone could have followed every
+  redirect to it** (#4912), not only when anyone may ask for the first address.
+- **A shared host can't convert to owning its project while another's functions
+  run in the default codebase** (#4995): its deploy would have deleted them.
 - **`/outbound` and `/run` remember grants the same way** (#4886): an install or
   a revocation takes effect within thirty seconds, and made-up names can't push
   a real grant out or grow without limit. Counting hosts for the per-host limit
