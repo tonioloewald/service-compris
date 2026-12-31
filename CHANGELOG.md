@@ -102,6 +102,12 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   was kept for five minutes and then by the CDN for an hour, so after a site
   deploy a shared link could open a page whose scripts were gone, which is
   blank. Now the site is asked each time whether its page has changed.
+- **An install request's names can't pose as the platform's words** (#4996). The
+  review pack an approver hands to a chatbot kept the proposer's text in blocks
+  marked as data, but not the library's name, version or hosts. Now anything
+  there that isn't one plain word is shown only in the manifest.
+- **Deleting an account deletes 25 rows at a time, not one** (#4996), so a large
+  one is less likely to outlast the request.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.
@@ -142,7 +148,8 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
     searches long text, or filters long lists, costs more: run its tests again.
   - `/run` still answers 400 to a body that isn't what the procedure takes. It
     knew one by its zero fuel, which is no longer zero.
-- **For code that uses the library:** `UserRoles.userIds` is gone. Set
+- **For code that uses the library:** `hasPrivilegedRole`, `opaqueStatus` and
+  `PRIVILEGED_ROLES` are gone; `isTrusted` replaces them. `UserRoles.userIds` is gone. Set
   `principal: { uid }` for who wrote, and `person` for whose rows they reach.
   The identity port's `tokenFor` is replaced by `pairDevice`. `runWritePipeline`
   refuses a write to a storage area unless it is given `fromBlob`, as `/doc` and

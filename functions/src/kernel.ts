@@ -91,8 +91,9 @@ export const ENDPOINTS = {
   // Public resources an installed `outbound` capability reads (#4841): up to
   // six hops of 10 s each, then the body.
   // Each request may hold up to 20 MB of body (OUTBOUND_MAX_BYTES), so an
-  // instance gets the memory for its worst case: 16 at once is 320 MB of
-  // bodies in 1 GiB, where the defaults (80 in 256 MiB) could not (#4880).
+  // instance gets the memory for its worst case, where the defaults (80 in
+  // 256 MiB) could not (#4880). Measured under Node 22: 16 of the largest
+  // answers at once peak at about 390 MB of the 1 GiB, copies included.
   outbound: { handler: handleOutbound, timeoutSeconds: 90, memory: '1GiB', concurrency: 16 },
   // Sign-in with an emailed code, for apps in a native shell (#4840).
   signin: { handler: handleSignin },
@@ -100,7 +101,7 @@ export const ENDPOINTS = {
   // stored-ajs endpoint. Apple's OCSP check can take seconds.
   // A procedure holding an outbound capability reads a whole feed (up to
   // FEED_READ_MAX_BYTES, decoded), so an instance gets outbound's memory for
-  // its worst case (D32).
+  // its worst case (D32): 16 of the largest feeds at once peak at about 250 MB.
   run: { handler: lazyRun, timeoutSeconds: 60, memory: '1GiB', concurrency: 16 },
   // Link previews (D32): the site's page with a preview a procedure describes.
   // The same worst case as run, answered within PREVIEW_TIMEOUT_MS.

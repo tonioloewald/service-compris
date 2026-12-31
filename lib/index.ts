@@ -51,7 +51,10 @@
  * address): an `_id` visibility rule reads the row's id from it, so pass it
  * with any guard that compares `_id`. 0.8.0 adds an optional `derived` to
  * `CollectionConfig`: the fields its transform fills are not required of the
- * caller, and the whole schema is checked again after the transform.
+ * caller, and the whole schema is checked again after the transform. 0.9.0
+ * removes three exports for `isTrusted`, replaces `UserRoles.userIds` with
+ * `principal` and `person`, and adds a rejection reason, `refused`: a write to
+ * a storage area without `fromBlob`.
  *
  * New in 0.3.0 and still provisional through 0.4.x: the storage-area
  * decisions. Their wire behaviour (BETA.md "Store files") is settled; the

@@ -102,6 +102,13 @@ describe('writing the head', () => {
     expect(out).not.toContain('og:description')
   })
 
+  test('a tag ends at its own >, not at one inside a quoted value (0.8.0 review m7)', () => {
+    const kept = '<meta name="keywords" content="a > b"><meta name="x" content=it\'s><title>Ada\'s</title>'
+    const html = `<head><meta property="og:title" content="Old > new" data-x='1 > 0'>${kept}<meta content='x > y' name=twitter:title></head>`
+    const out = withPreview(html, { title: 'T' }, 'https://site.example/') as string
+    expect(out.slice(out.indexOf('summary">') + 'summary">'.length).trim()).toBe(`${kept}</head>`)
+  })
+
   test('no head, no preview', () => {
     expect(withPreview('<p>hi</p>', { title: 'T' }, 'u')).toBeNull()
     expect(escapeAttribute(`<>&"'`)).toBe('&lt;&gt;&amp;&quot;&#39;')

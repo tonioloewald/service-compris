@@ -28,6 +28,8 @@ import { ACCOUNT_COLLECTION, ACCOUNT_TOKEN_COLLECTION, tokensIn } from './accoun
 import { PURCHASE_CLAIM_COLLECTION } from './procedures/purchase-claim'
 
 const BATCH = 200
+/** Deletes under way at once: one at a time, a large account outlasts `/signin`'s 60 s (0.8.0 review m11). */
+const AT_ONCE = 25
 /** Rows one run deletes from one collection at most; a bigger account is finished by running again. */
 const MAX_BATCHES = 50
 
@@ -38,7 +40,9 @@ async function deleteWhere(store: AccountStore, collection: string, field: strin
   let count = 0
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
     const rows = await store.query(physicalCollection(collection), { equals: { field, value: person }, orderBy: '~', limit: BATCH })
-    for (const row of rows) await store.delete(row.path)
+    for (let i = 0; i < rows.length; i += AT_ONCE) {
+      await Promise.all(rows.slice(i, i + AT_ONCE).map((row) => store.delete(row.path)))
+    }
     count += rows.length
     if (rows.length < BATCH) return count
   }

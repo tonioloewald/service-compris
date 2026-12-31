@@ -130,6 +130,32 @@ describe('deleting an account’s data', () => {
   })
 })
 
+test('a large account goes many rows at a time, and never all at once (0.8.0 review m11)', async () => {
+  const store = new MemoryStore()
+  for (let i = 0; i < 230; i++) await store.set(`shop:library/r${i}`, { person: 'person-a' })
+  await store.set('shop:library/other', { person: 'person-b' })
+  let now = 0
+  let most = 0
+  const slow = new Proxy(store, {
+    get: (s, key) => {
+      const value = Reflect.get(s, key) as unknown
+      if (key === 'delete') {
+        return async (path: string) => {
+          most = Math.max(most, ++now)
+          await new Promise((r) => setTimeout(r, 1))
+          await s.delete(path)
+          now--
+        }
+      }
+      return typeof value === 'function' ? value.bind(s) : value
+    },
+  })
+  const app = { app: 'shop', live: true, collections: [{ collection: 'shop:library', field: 'person' }] }
+  expect(await deleteFromApp(slow, 'person-a', app)).toBe(230)
+  expect(most).toBe(25)
+  expect((await store.query('shop:library', { orderBy: '~' })).map((d) => d.path)).toEqual(['shop:library/other'])
+})
+
 describe('declaring it', () => {
   const m = (collection: Record<string, unknown>) => ({ manifest: 1, name: 'shop', version: '1.0.0', collections: { 'shop:library': { schema: { type: 'object' }, access: [], ...collection } } })
   test('a field name on a collection; not on a storage area yet', () => {

@@ -80,8 +80,10 @@ bun scripts/provision-sandbox.js --alias <host> --project <app's project> --prof
 That records `HOST_SITE=none` (alone, beside `HOST_REGION`). The host then
 deploys only the platform's functions, our rules and indexes on its database,
 and no site, and its source binds no site function and declares no secrets.
-The app's Hosting reaches the platform's pages (`/install`, `/claim`,
-`/authorize`, `/feed`) through its own rewrites.
+The app's Hosting reaches `/feed` and link previews through its own rewrites.
+`claim.js` and `install-manifest.js` send people to the functions' own address
+(`https://<region>-<project>.cloudfunctions.net`), so add that host under
+Authentication > Settings > Authorized domains, or Google sign-in is refused there.
 
 For a low-risk or development host, it can go into a Firebase project an app
 already uses, so the app's own sign-ins are the host's. The provisioner refuses
@@ -114,7 +116,7 @@ What the deploy and the provisioner check first, and refuse on:
   silently takes it over. So both scripts list the region's functions first,
   and refuse if any of ours is already the app's (`doc`, `docs`, `user`,
   `hello`, `claim`, `install`, `token`, `authorize`, `blob`, `outbound`,
-  `signin`, `run`).
+  `signin`, `run`, `preview`).
 - **Whose database this is.** The database the deploy would write must carry
   this host's marker, naming its alias, even under `--i-own-this-host`. A host
   whose `.env` went missing would otherwise aim at the app's (default)
@@ -144,9 +146,11 @@ project's own host.
   `end-all` signs them out of the app too, and `delete-account` deletes the
   app's own account for them when they hold nothing else on this host. It knows
   nothing of what the app keeps for them elsewhere.
-- **The outbound log exclusion** goes on the project's `_Default` sink. Its
-  filter names the `outbound` service, so it would also silence an app's own
-  Cloud Run service of that name.
+- **The request-log exclusions** go on the project's `_Default` sink. Their
+  filters name the `outbound` and `preview` services in any region, so they
+  would also silence an app's own Cloud Run service of either name. They stay
+  when the host goes: remove `no-request-log-outbound` and
+  `no-request-log-preview` from the sink by hand.
 - **Provisioning enables** `compute.googleapis.com` in the project.
 
 **One step it cannot do:** enabling Google sign-in needs an OAuth client that
@@ -1395,9 +1399,11 @@ tags into your site's own page.
 - **ajs notes:** assign a helper's result before using it (`let at = clock(t)`),
   and there is no `Number()`: `q.t * 1` converts a string.
 - **What's served:** the preview, cached by the CDN for an hour. Anything short
-  of one is the plain page, unchanged, for five minutes: no such route, a
-  procedure that fails or returns no title, a feed that won't read, a client
-  over the rate limit, or no answer within six seconds. Never an error page or a
+  of one is the plain page, unchanged: for five minutes when asking again would
+  change nothing (no such route, no title returned, a feed that is refused or
+  isn't one), and for thirty seconds when it might (a feed that didn't answer or
+  was asked too often, a procedure that failed, a client over the rate limit, no
+  answer within six seconds). Never an error page or a
   redirect. Without SITE_HOST, the function answers 503.
 - **After a site deploy,** the next preview carries the new page: the host asks
   the site each time whether its page has changed (`If-None-Match`, which

@@ -38,6 +38,31 @@ test('RELEASE is package.json\'s version, or on the way to the next one, that wi
   expect(RELEASE).toBe(next ? `${next}-dev` : version)
 })
 
+describe('llms.txt keeps up with the code (0.8.0 review m17)', () => {
+  const text = read('llms.txt')
+  const source = (file: string) => read(`functions/src/${file}`)
+  const missing = (names: string[]) => names.filter((n) => !new RegExp(`\\b${n}\\b`).test(text))
+
+  test('every endpoint a host deploys', async () => {
+    const { PLATFORM_FUNCTIONS, SITE_FUNCTIONS } = await import('./sandbox-lib.js')
+    expect(missing([...PLATFORM_FUNCTIONS, ...SITE_FUNCTIONS].filter((n) => n !== 'prefetchData'))).toEqual([])
+  })
+
+  test("/install's and /signin's actions", () => {
+    const install = [...source('install/endpoint.ts').matchAll(/action === '([\w-]+)'/g)].map((m) => m[1])
+    expect(install).toContain('review')
+    expect(missing([...new Set(install)])).toEqual([])
+    const signin = [...source('signin.ts').matchAll(/_ACTIONS = \[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/'([\w-]+)'/g)].map((a) => a[1]))
+    expect(signin).toContain('redeem')
+    expect(missing([...signin, 'end-all', 'delete-account'])).toEqual([])
+  })
+
+  test('every capability a procedure may hold, and a manifest\'s own fields', async () => {
+    const { PROCEDURE_CAPABILITY_KINDS } = await import('../functions/src/procedures/declaration')
+    expect(missing([...PROCEDURE_CAPABILITY_KINDS, 'feedItem', 'account', 'immutable', 'previews', 'procedures'])).toEqual([])
+  })
+})
+
 test('llms.txt names the blog collections by their manifest names (D28)', () => {
   const text = read('llms.txt')
   // `post` and `page` alone are the platform names they had until 0.4.0.

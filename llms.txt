@@ -54,13 +54,16 @@ loewald.com. Verified against a real deployed host by seven acceptance scripts
   (documents edited since, newest first; a date alone, or a time with `Z` or
   `±hh:mm`, since a bare time would be read in the server's zone), and
   `POST {writes:[…]}` for an atomic multi-document commit.
+- `/hello` — `GET`: which API and manifest formats the host speaks (`{api, manifest}`),
+  and whether you are signed in. The first call to make to a host you don't know.
 - `/install` — `POST {manifest, approving?}` installs or upgrades; `GET` lists;
   `DELETE ?name=` revokes. Requires `configurator`, and specifically **not** `owner`.
   `GET ?name=<ns>` answers `{name, version, status}` to any authenticated
   principal, tokens included. Or approve in a browser: `POST ?action=propose` needs no
   credentials and returns a link (`GET ?request=<id>`, a dry run and an Approve button
-  for a configurator); `?action=preview|approve|status`. `scripts/install-manifest.js`
-  does this.
+  for a configurator); `?action=preview|approve|details|status`, and `GET ?action=review`
+  for the manifest and the platform's rules as Markdown, for another reviewer. `approve`
+  takes a `reason`, or `approve:false` to refuse. `scripts/install-manifest.js` does this.
 - `/claim` — `GET` publishes a nonce; write it into the datastore to prove ownership,
   then `POST` (authenticated) to mint the first `configurator`. `bun scripts/claim.js
   --alias <host> [--for <email>]` does both and opens `/claim?page`, where that person
@@ -101,7 +104,7 @@ loewald.com. Verified against a real deployed host by seven acceptance scripts
   `{deleted:true}` either way. `app` may be left out where one app keeps accounts.
 - `/run/<ns:name>` — call an installed stored procedure (D30): `POST` its input as JSON, get
   what it returned. A procedure is ajs in a manifest's `procedures`, run with only the
-  capabilities it declares (`appstore`, `entitlement`), installed only when its own tests
+  capabilities it declares (`appstore`, `entitlement`, `outbound`), installed only when its own tests
   pass. The first use: App Store notifications recorded as entitlements. `GET /user?app=<ns>`
   includes `accountToken` (StoreKit's `appAccountToken`). See BETA.md "Stored procedures".
 - `preview` — link previews (D32): a manifest's `previews` names a page route and a

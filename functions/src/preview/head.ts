@@ -40,7 +40,8 @@ export function withPreview(html: string, preview: Preview, url: string): string
   const headEnd = close === -1 ? html.length : headStart + close
   const head = html
     .slice(headStart, headEnd)
-    .replace(/<meta\b[^>]*>\s*/gi, (tag) => {
+    // To the tag's own `>`: one inside a quoted value isn't it (0.8.0 review m7).
+    .replace(/<meta\b(?:[^>=]|=(?!\s*["'])|=\s*"[^"]*"|=\s*'[^']*')*>\s*/gi, (tag) => {
       const key = metaKey(tag)
       return key && (REPLACED.has(key) || (preview.image && IMAGE.has(key))) ? '' : tag
     })
