@@ -6,10 +6,12 @@ The walkthrough for the **repository**: take a blank Firebase project, deploy
 this repo onto it, claim it, install a library, and give an agent its own
 identity. Nobody hands over a secret, and nobody deploys a function per feature.
 
-As of 0.2.0 this runs in production: tosijs-virta's host and loewald.com. Every
-flow below is verified end to end against a real deployed host on each change
-(`scripts/verify-*.js`, seven ceremonies; they need password sign-in, so run
-them on a throwaway host provisioned with `--test-password-signin`). Read
+As of 0.2.0 this runs in production: tosijs-virta's host and loewald.com. The
+flows below have acceptance scripts that run against a real deployed host
+(`scripts/verify-*.js`; they need password sign-in, so run them on a throwaway
+host provisioned with `--test-password-signin`), except reading public feeds
+(5c), stored procedures and App Store purchases (5e) and link previews (5f),
+which only the test suite covers. Read
 [What is NOT ready](#what-is-not-ready) before you design around something.
 
 (The file keeps the name BETA.md because other projects link to it.)
@@ -776,7 +778,7 @@ Every error has the same shape, `{"error": "<code>", "message": "<prose>", …}`
 
 | `error` | HTTP | When | Retry? |
 |---|---|---|---|
-| `bad-request` | 400 | The request is malformed: no `p`, a bad body, an unsupported method. | No: fix the request |
+| `bad-request` | 400 / 413 | The request is malformed: no `p`, a bad body, an unsupported method. 413 when a `/run` body is over its limit. | No: fix the request |
 | `unauthenticated` | 401 | The endpoint needs a principal and none was presented (`/install`, `/token`, `/claim`, `/authorize`). | After signing in |
 | `forbidden` | 403 | A **trusted** caller lacks this access: a role holder signed in with 2FA or better. Everyone else gets `not-found` instead. | No |
 | `not-found` | 404 | Missing, **or not visible to you**: opaque on purpose (see above). | No |
@@ -787,14 +789,14 @@ Every error has the same shape, `{"error": "<code>", "message": "<prose>", …}`
 | `unique` | 400 | A `unique` field is missing, not a string or number, or already used. | No |
 | `unattributed` | 403 | The collection requires attribution (`envelope.requireAttribution`) and the caller has no principal. | After signing in |
 | `immutable` | 409 | A changed rewrite, or a delete, of a document in an `immutable` collection. An identical rewrite is a no-op instead. | No |
-| `refused` | 400 / 403 | An install, token, claim or batch decision refused the request. `problems` lists why. | No: fix what it names |
+| `refused` | 400 / 403 / 422 / 502 / 504 | An install, token, claim or batch decision refused the request. `problems` lists why. Also a wrong or expired sign-in code, and a URL `/outbound` may not fetch. 422: a stored procedure ran and failed (`/run`). 502 or 504: a feed's server refused, couldn't be reached, or didn't answer in time (`/outbound`). | No: fix what it names. After a 502 or 504, later |
 | `conflict` | 409 | Re-installing a published manifest version with different content; or a sign-in that can't be removed or withdrawn as things stand (`message` says why). | No: change what it names |
 | `address-taken` | 409 | Linking an address that already signs in to another account. Nothing changed. | No: use that account, or another address |
 | `not-sequenced` | 400 | `since=` on a collection without `envelope.seq`. | No |
-| `rate-limited` | 429 | More than 100 requests/minute from one IP. | Yes, after `Retry-After` |
-| `too-large` | 413 | A file exceeds its storage area's `maxBytes`, or the endpoint's upload limit; or a document would be over 1 MiB, or hold one string over 1,048,487 bytes (Firestore's limits, enforced on every store since 0.8.1). | No |
-| `unsupported-type` | 415 | A file's content type isn't in its storage area's `contentTypes`. | No |
-| `internal` | 500 | Something failed on the host. | Yes |
+| `rate-limited` | 429 | More than 100 requests/minute from one IP; or a limit of the endpoint's own: codes asked for or tried for one address, sign-ins started from one place, or fetches from one feed's host. | Yes, after `Retry-After` |
+| `too-large` | 413 | A file exceeds its storage area's `maxBytes`, or the endpoint's upload limit; or a feed exceeds its capability's `maxBytes`; or a document would be over 1 MiB, or hold one string over 1,048,487 bytes (Firestore's limits, enforced on every store since 0.8.1). | No |
+| `unsupported-type` | 415 | A file's content type isn't in its storage area's `contentTypes`; or what `/outbound` fetched isn't a feed its capability accepts. | No |
+| `internal` | 500 / 502 / 503 | Something failed on the host. 502 when a sign-in code couldn't be sent, 503 when something a stored procedure needs is down (retry after `Retry-After`). | Yes |
 
 A `POST /docs` batch refuses with the same codes and statuses as `/doc`. It
 names the document in `p`, and nothing in the batch is written.
@@ -982,9 +984,11 @@ Your site then calls
     keep a copy, or when Hosting's own request log is switched on. A sink of
     your organisation or folder can take one too, and can't be seen from the
     project.
-- **Not enforced yet:** a `use` that narrows the arguments with `project`
-  admits no one, and only `visible` conditions on `url` and `host` are
-  evaluated.
+- **Narrowing who may fetch what:** in an `access` rule, `use` is `"ALL"` or a
+  condition on the address, on its `url` or its `host`:
+  `{"visible": {"field": "host", "op": "eq", "value": "feeds.example"}}`. Those
+  are the only two fields there are. A rule with `project`, which would limit
+  the arguments, admits no one yet.
 - **Older declarations:** an `outbound` declaration without `accept` (a
   webhook's `host`, declared ahead of time) stays inert, and the install
   response lists it under `unenforced`.
@@ -1044,6 +1048,8 @@ roles resolve as for any signed-in person.
   and what they hold, stay with it.)
 - **Turning it on:** it's off until the host has a sender. Set one in
   `functions/.env.<alias>`:
+  - Not on `serve:local`: its identities are stand-ins that can't issue a
+    sign-in, so codes stay off there whatever this says.
   - `EMAIL_SENDER=test` sends nothing. It keeps each message in `system:outbox`
     in the host's database for 15 minutes, longer than the code in it lasts,
     where `bun scripts/read-outbox.js --alias <host> --to <email>` prints the
@@ -1059,7 +1065,7 @@ roles resolve as for any signed-in person.
     completes a sign-in from the link: an https URL with no query or fragment.
     Without it, the email carries the code alone.
 - **The functions' identity:** it mints tokens with the functions' service
-  account, which the provisioner already lets sign (step 5c).
+  account, which the provisioner already lets sign.
 
 ### Sign in another device by QR code (pairing, D33)
 

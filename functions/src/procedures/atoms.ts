@@ -556,6 +556,9 @@ export function mockAtoms(
           const ok = a !== null && typeof a === 'object' && Object.keys(a).every((k) => k === 'applied' || k === 'reason') &&
             ((a.applied === true && a.reason === undefined) || (a.applied === false && ['stale', 'no-account', 'held'].includes(a.reason as string)))
           if (!ok) mismatch(`given.entitlementApply[${i}]: { applied: true } or { applied: false, reason: "stale" | "no-account" | "held" }`)
+          // What the purchase already decides, a test can't say otherwise (#4895).
+          if (!v.person && a?.reason !== 'no-account') mismatch(`given.entitlementApply[${i}]: the purchase has no account, so the real atom answers { applied: false, reason: "no-account" } here`)
+          if (v.person && a?.reason === 'no-account') mismatch(`given.entitlementApply[${i}]: the purchase has an account, so the real atom never answers "no-account" here`)
           return a
         }
         return v.person ? { applied: true } : { applied: false, reason: 'no-account' }

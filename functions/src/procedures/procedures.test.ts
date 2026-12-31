@@ -347,6 +347,53 @@ function f({ input, caller }) {
   })
 })
 
+describe('what a test may say entitlementApply answered (#4895)', () => {
+  const problems = async (account: boolean, answer: unknown) =>
+    (
+      await procedureGate(
+        manifest({}, { tests: [{ name: 't', input: { signedPayload: 'x' }, given: { appstoreNotification: [{ ...FACTS, account }], entitlementApply: [answer] }, expect: { calls: { entitlementApply: [{ entitlement: 'cloud', action: 'grant' }] } } }] })
+      )
+    ).join('\n')
+
+  test('a purchase with no account was not applied, for that reason only', async () => {
+    expect(await problems(false, { applied: false, reason: 'no-account' })).toBe('')
+    for (const answer of [{ applied: true }, { applied: false, reason: 'stale' }, { applied: false, reason: 'held' }]) {
+      expect(await problems(false, answer)).toContain('given.entitlementApply[0]: the purchase has no account')
+    }
+  })
+
+  test('one with an account can be applied, stale or held, never no-account', async () => {
+    for (const answer of [{ applied: true }, { applied: false, reason: 'stale' }, { applied: false, reason: 'held' }]) {
+      expect(await problems(true, answer)).toBe('')
+    }
+    expect(await problems(true, { applied: false, reason: 'no-account' })).toContain('given.entitlementApply[0]: the purchase has an account')
+  })
+})
+
+test('BETA says a typical run costs about 20 fuel: these cost no more than 25 (#4895)', async () => {
+  const { compiledProcedure, runProcedure } = await import('./vm')
+  const { mockAtoms } = await import('./atoms')
+  const { heldFor } = await import('./approvals')
+  const m = manifest()
+  const costs: number[] = []
+  for (const p of Object.values(m.procedures ?? {})) {
+    const held = heldFor(p.capabilities, m.capabilities ?? {})
+    for (const t of p.tests) {
+      const caller = { uid: null, person: null, roles: [], ...(t.caller ?? {}) } as never
+      const run = await runProcedure(compiledProcedure(p.source, Object.keys(held)), { input: t.input, caller }, mockAtoms(held, (t.given ?? {}) as never, {}, [], caller))
+      costs.push(run.fuelUsed)
+    }
+  }
+  expect(costs.length).toBeGreaterThan(5)
+  expect(Math.max(...costs)).toBeGreaterThan(5)
+  expect(Math.max(...costs)).toBeLessThanOrEqual(25)
+})
+
+test("an entitlement row's id reads back one way: every person id is 20 characters (#4895)", async () => {
+  const { newPersonId } = await import('../persons')
+  for (let i = 0; i < 200; i++) expect(newPersonId()).toMatch(/^[A-Za-z0-9_-]{20}$/)
+})
+
 describe('every platform atom has a per-run call quota (0.7.0 re-review m5)', () => {
   test('derived from PROCEDURE_ATOMS, so a new atom without one fails here', async () => {
     const { PROCEDURE_ATOMS } = await import('./declaration')

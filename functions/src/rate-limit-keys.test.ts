@@ -62,13 +62,12 @@ describe('rateLimitKeys', () => {
     }
   })
 
-  test('hostile header text is refused quickly, before any parsing (0.5.0 re-review)', () => {
-    const start = performance.now()
+  // That it is quick, for these and thousands of other shapes: linear.test.ts.
+  test('hostile header text is refused before any parsing (0.5.0 re-review)', () => {
     for (const hostile of ['1'.repeat(64_000), `${'1:'.repeat(7000)}1.2.3.4`, '::'.repeat(5000)]) {
       expect(rateLimitKeys({ 'x-forwarded-for': `${hostile}, ${EDGE}`, via: HOSTED }, undefined).claimed).toBe(EDGE)
       expect(rateLimitKeys({ 'x-forwarded-for': hostile }, undefined).claimed).toBe(hostile)
     }
-    expect(performance.now() - start).toBeLessThan(50)
   })
 
   test("Hosting's shape from a non-edge is logged, at most once a minute", () => {

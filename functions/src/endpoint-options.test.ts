@@ -54,6 +54,13 @@ describe('every HTTP endpoint is publicly invocable, declared in code', () => {
     expect(by('siteEndpoint')).toEqual(listOf('SITE').sort())
   })
 
+  test('CLAUDE.md names every endpoint but the template (#4891)', () => {
+    const guide = readFileSync(join(SRC, '..', '..', 'CLAUDE.md'), 'utf-8')
+    const kernel = readFileSync(join(SRC, 'kernel.ts'), 'utf-8')
+    const names = [...kernel.slice(kernel.indexOf('export const ENDPOINTS')).matchAll(/^ {2}(\w+): \{ handler:/gm)].map((m) => m[1])
+    expect(names.filter((n) => n !== 'hello' && !new RegExp(`\\*\\*\`/?${n}\`\\*\\*|\\+ \`/${n}\``).test(guide))).toEqual([])
+  })
+
   test('onRequest is called only by the Firebase HTTP adapter', () => {
     expect([...new Set(calls.map((c) => c.file))].sort()).toEqual(['adapters/firebase/http.ts'])
   })

@@ -45,6 +45,7 @@ const active = (row: Partial<EntitlementRecord>, nowIso: string): boolean =>
 
 export type EntitlementWrite = (collection: string, record: EntitlementRecord, by: string, nowIso: string) => Promise<ApplyOutcome>
 
+/** An id splits one way, `_` in both parts or not: a person id is always 20 characters. */
 export const entitlementPath = (collection: string, person: string, entitlement: string): string =>
   physicalPath(`${collection}/${person}_${entitlement}`)
 

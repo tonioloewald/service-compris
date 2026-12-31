@@ -7,8 +7,8 @@
 
 Status: **0.8.2** (0.2.0 was the first stable release). Two production hosts run it:
 tosijs-virta's (the first consumer, which broke the betas and got every break fixed) and
-loewald.com. Verified against a real deployed host by seven acceptance scripts
-(`scripts/verify-*.js`). The same endpoints also run in one Bun process on SQLite
+loewald.com. Acceptance scripts (`scripts/verify-*.js`) check most flows against a
+real deployed host; feeds, stored procedures and link previews have only the test suite. The same endpoints also run in one Bun process on SQLite
 (`bun run serve:local`), with no Firebase.
 
 ## Start here
@@ -216,8 +216,8 @@ secret is shown once and never stored, only hashed.
 - `functions/src/install/`, `functions/src/auth/` — install and auth, each split into
   pure decisions plus a thin HTTP handler. If it is a judgement, it belongs in the
   pure half where it runs without a cloud.
-- `scripts/verify-*.js` — acceptance against a LIVE host, seven ceremonies:
-  install, token, authorize, sequence, batch, provenance, blob. `--alias <name>`
+- `scripts/verify-*.js` — acceptance against a LIVE host: install, token, authorize,
+  sequence, batch, provenance, blob, roles, pairing, sign-ins and more. `--alias <name>`
   targets a project. They sign in test identities with a password, which a host
   provisioned with the platform profile has only with `--test-password-signin`:
   use that on a THROWAWAY host only (anyone holding the public API key can then

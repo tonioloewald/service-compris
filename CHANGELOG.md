@@ -118,6 +118,11 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   one** (#6245). The check asked about Hosting in a way Google answers with
   "disabled" whatever is there, so a live static site would have been deployed
   over. Since 0.6.0. Without `--shared`, any project with a site is refused now.
+- **A procedure's test can't claim what its purchase rules out** (#4895): one that
+  says `entitlementApply` applied a purchase with no account, or answered
+  `no-account` for one that has it, now fails, and so refuses the install.
+- **BETA's error table covers `/run`, `/outbound` and `/signin`**, and its opening
+  says which flows no live check covers (#4891).
 - **`/cachedQuery` reads its `url` as sent** (#5072). It was decoded twice, so an
   address holding `%20` was refused and one with a stray `%` was a 500.
 - **`/outbound` calls an answer public only when anyone could have followed every
