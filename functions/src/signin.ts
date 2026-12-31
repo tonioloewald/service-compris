@@ -96,6 +96,7 @@ import {
 import { fail, noStore, oneAnswerIfUnsigned } from './errors'
 import { OWN_SIGN_IN_ACTIONS, ownSignIns } from './own-sign-ins'
 import { log } from './log'
+import { takeovers } from './takeover'
 
 export const SIGNIN_COLLECTION = 'system:signin'
 export const CODE_TTL_MS = 5 * 60_000
@@ -372,11 +373,17 @@ export function signinHandler(deps: SigninDeps): Handler {
         // a takeover records, and anything the account's earlier holder left
         // (a minted token, an approved pairing) is older (0.8.0 re-review FB2).
         const before = (deps.now ?? Date.now)()
-        const signedIn = await (provider.signInByEmail as NonNullable<typeof provider.signInByEmail>)(email)
-        if (signedIn.tookOver) {
-          await recordSessionsEnded(deps.store, signedIn.uid, before)
-          await own.takenOver(signedIn.uid)
-        }
+        const signedIn = await (provider.signInByEmail as NonNullable<typeof provider.signInByEmail>)(
+          email,
+          takeovers(
+            deps.store,
+            async (uid) => {
+              await recordSessionsEnded(deps.store, uid, before)
+              await own.takenOver(uid)
+            },
+            deps.now
+          )
+        )
         if (linking) {
           await own.link(res, who, signedIn.uid, before)
           return

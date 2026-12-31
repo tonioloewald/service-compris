@@ -5,6 +5,7 @@
  */
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - bun:test types intermittently available
+import type { Takeover } from './takeover'
 import { describe, expect, test } from 'bun:test'
 import { MemoryStore } from './collections/store'
 import { resolvePrincipal } from './collections/principal'
@@ -42,13 +43,13 @@ function harness({ manages = true, onEmailSignIn = null as (() => Promise<void>)
     customClaims: async () => ({}),
     setCustomClaims: async () => undefined,
     webConfig: async () => ({}),
-    signInByEmail: async (email: string) => {
+    signInByEmail: async (email: string, takeover: Takeover) => {
       await onEmailSignIn?.()
       const found = [...users].find(([, u]) => u.email === email)
       const uid = found?.[0] ?? `new-${users.size}`
-      const tookOver = found ? found[1].verified === false : false
+      if (found && found[1].verified === false) await takeover.clear(uid)
       users.set(uid, { ...(found?.[1] ?? { providers: ['password'] }), email, verified: true })
-      return { uid, customToken: `token-for-${uid}`, tookOver }
+      return { uid, customToken: `token-for-${uid}`, created: !found }
     },
     ...(manages
       ? {

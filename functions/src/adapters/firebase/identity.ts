@@ -7,6 +7,7 @@ import { mintClaims } from '../../auth/sign-in-level'
 import { firebaseAdmin } from './app'
 import type { IdentityProvider, VerifiedIdentity } from '../../identity'
 import { log } from '../../log'
+import type { Takeover } from '../../takeover'
 
 type Auth = ReturnType<ReturnType<typeof firebaseAdmin>['auth']>
 /** The part of Firebase Auth that email sign-in uses (a stub in tests). */
@@ -48,21 +49,25 @@ function leftovers(user: AuthUser) {
  * a live session cannot link a provider in between; the strip reads the
  * account afresh, is checked once more, and the account is enabled last.
  * Records the platform keeps under the uid (its account token) stay with it.
+ *
+ * **Finished by the next code if it stops partway** (#4992, takeover.ts): the
+ * mark goes on as the display name, in the call that disables the account, and
+ * comes off in the call that enables it.
  */
-export async function signInByEmailWith(auth: EmailSignInAuth, email: string, { note = (line: string) => log.info(line) } = {}) {
+export async function signInByEmailWith(auth: EmailSignInAuth, email: string, takeover: Takeover, { note = (line: string) => log.info(line) } = {}) {
   const existing = await auth.getUserByEmail(email).catch((e) => {
     if ((e as { code?: string }).code === 'auth/user-not-found') return null
     throw e
   })
   if (!existing) {
     const user = await auth.createUser({ email, emailVerified: true })
-    return { uid: user.uid, customToken: await auth.createCustomToken(user.uid, mintClaims('email-code')), created: true, tookOver: false }
+    return { uid: user.uid, customToken: await auth.createCustomToken(user.uid, mintClaims('email-code')), created: true }
   }
-  if (existing.disabled) throw Object.assign(new Error('this account is disabled'), { code: 'auth/user-disabled' })
-  const tookOver = !existing.emailVerified
-  if (tookOver) {
-    const uid = existing.uid
-    await auth.updateUser(uid, { disabled: true })
+  const uid = existing.uid
+  const resuming = Boolean(existing.disabled && existing.displayName) && existing.displayName === (await takeover.begun(uid))
+  if (existing.disabled && !resuming) throw Object.assign(new Error('this account is disabled'), { code: 'auth/user-disabled' })
+  if (resuming || !existing.emailVerified) {
+    if (!resuming) await auth.updateUser(uid, { disabled: true, displayName: await takeover.begin(uid) })
     await auth.revokeRefreshTokens(uid)
     const strip = (left: ReturnType<typeof leftovers>) =>
       auth.updateUser(uid, {
@@ -76,18 +81,19 @@ export async function signInByEmailWith(auth: EmailSignInAuth, email: string, { 
     // Linked while the first strip ran? Strip once more; the account is still disabled.
     const second = leftovers(await auth.getUser(uid))
     if (second.unlink.length || second.phone || second.factors) await strip({ ...second, password: false })
+    // Its maker's minted tokens, pairings and devices, while nobody can use them.
+    await takeover.clear(uid)
     await auth.updateUser(uid, { emailVerified: true, displayName: null, photoURL: null, disabled: false })
+    // The account no longer carries the mark, so one left behind here opens nothing.
+    await takeover.finished(uid).catch((e) => log.warn(`signin: could not forget the finished takeover of ${uid} (${e instanceof Error ? e.name : typeof e})`))
     // One line per takeover, never the address (#4914).
     note(
-      `signin: took over unverified account ${uid}: unlinked ${[...new Set([...first.unlink, ...second.unlink])].join(', ') || 'none'}` +
+      `signin: ${resuming ? 'finished taking' : 'took'} over unverified account ${uid}: unlinked ${[...new Set([...first.unlink, ...second.unlink])].join(', ') || 'none'}` +
         `${first.phone || second.phone ? ', phone removed' : ''}${first.factors || second.factors ? ', second factors removed' : ''}` +
         `${first.password ? ', password replaced' : ''}, profile cleared, sessions revoked`
     )
   }
-  // `tookOver`: its earlier sessions ended here, and the caller records that,
-  // so nothing they left behind (a minted token, an approved pairing) opens it
-  // again (0.8.0 re-review FB2).
-  return { uid: existing.uid, customToken: await auth.createCustomToken(existing.uid, mintClaims('email-code')), created: false, tookOver }
+  return { uid, customToken: await auth.createCustomToken(uid, mintClaims('email-code')), created: false }
 }
 
 /**
@@ -116,7 +122,7 @@ export const firebaseIdentity: IdentityProvider = {
 
   setCustomClaims: (uid, claims) => firebaseAdmin().auth().setCustomUserClaims(uid, claims),
 
-  signInByEmail: (email) => signInByEmailWith(firebaseAdmin().auth(), email),
+  signInByEmail: (email, takeover) => signInByEmailWith(firebaseAdmin().auth(), email, takeover),
 
   async describe(uid) {
     try {

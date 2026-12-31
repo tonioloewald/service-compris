@@ -66,7 +66,10 @@ function harness({ pairPage = 'https://app.example/pair' as string | null, mints
       if (endGate) await endGate
     },
     // An emailed code proves the address of uid-ada's account; with `takeover`, that account was unverified.
-    signInByEmail: async () => ({ uid: 'uid-ada', customToken: 'token-by-email', created: false, tookOver: takeover }),
+    signInByEmail: async (_email, account) => {
+      if (takeover) await account.clear('uid-ada')
+      return { uid: 'uid-ada', customToken: 'token-by-email', created: false }
+    },
     ...(mints
       ? {
           // A new identity each time, named for its approver here.

@@ -17,6 +17,8 @@ import {
 } from './signin'
 import { emailSenderFrom, OUTBOX_COLLECTION, type EmailMessage, type EmailSender } from './email'
 import type { IdentityProvider } from './identity'
+import { signInByEmailWith, type EmailSignInAuth } from './adapters/firebase/identity'
+import { setLogSink } from './log'
 import type { HttpRequest, HttpResponse } from './http'
 
 describe('normaliseEmail', () => {
@@ -280,6 +282,49 @@ describe('POST /signin', () => {
     expect(preflight.headers['access-control-allow-origin']).toBe('*')
     expect(preflight.headers['access-control-allow-methods']).toContain('POST')
   })
+})
+
+test("a takeover the store fails in the middle of: the next code signs its holder in, and what the maker left is ended (#4992)", async () => {
+  const store = new MemoryStore()
+  const outbox: EmailMessage[] = []
+  const account = { uid: 'uid-made', emailVerified: false, disabled: false, displayName: 'Maker' as string | null, providerData: [] }
+  const auth = {
+    getUserByEmail: async () => ({ ...account }),
+    getUser: async () => ({ ...account }),
+    updateUser: async (_uid: string, props: object) => void Object.assign(account, props),
+    revokeRefreshTokens: async () => undefined,
+    createCustomToken: async (uid: string) => `token-for-${uid}`,
+  } as unknown as EmailSignInAuth
+  let down = true
+  const flaky = new Proxy(store, {
+    get: (s, key) => {
+      const value = Reflect.get(s, key) as unknown
+      if (key === 'set' && down) return () => Promise.reject(new Error('unavailable'))
+      return typeof value === 'function' ? value.bind(s) : value
+    },
+  })
+  const handler = signinHandler({
+    store: flaky,
+    sender: () => ({ name: 'stub', send: async (m: EmailMessage) => void outbox.push(m) }),
+    identity: () => ({ signInByEmail: (email, takeover) => signInByEmailWith(auth, email, takeover, { note: () => undefined }) }) as IdentityProvider,
+  })
+  const prove = async () => {
+    await call(handler, { action: 'send', email: 'ada@example.test' })
+    return call(handler, { action: 'verify', email: 'ada@example.test', code: /code is (\d{6})/.exec(outbox.at(-1)?.text ?? '')?.[1] })
+  }
+  setLogSink({ info: () => undefined, warn: () => undefined, error: () => undefined })
+  try {
+    expect(await prove()).toMatchObject(ONE)
+    // Nobody can use it meanwhile, its maker included.
+    expect([account.disabled, account.emailVerified]).toEqual([true, false])
+    down = false
+    expect((await prove()).body).toEqual({ customToken: 'token-for-uid-made' })
+  } finally {
+    setLogSink(console)
+  }
+  expect([account.disabled, account.emailVerified, account.displayName]).toEqual([false, true, null])
+  expect((await store.get('system:sessions-ended/uid-made')).exists).toBe(true)
+  expect((await store.get('system:takeover/uid-made')).exists).toBe(false)
 })
 
 describe('the sign-in link (SIGNIN_LINK_PAGE)', () => {

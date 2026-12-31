@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /**
  * Managing one's own sign-ins on a DEPLOYED sandbox (D34, #5035), with
- * Firebase's real Auth: add an address, list, authorise, remove.
+ * Firebase's real Auth: add an address, list, authorise, remove. And taking
+ * over an account somebody made without proving its address, whole or left
+ * halfway (#4992).
  *
  *   bun scripts/verify-sign-ins.js [--alias sandbox]
  *
@@ -109,6 +111,44 @@ try {
   const again = await signInBy(address('spare'))
   ok('and the address now signs in as somebody new, with nothing', uidOf(again) !== spareUid && !(await personOf(uidOf(again))) && String(await rolesOf(again)) === '')
   ok('the owner is as they were', String((await rolesOf(owner))?.sort()) === 'author,owner')
+
+  // An account made by somebody who never proved its address.
+  const accounts = async (action, body) => {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts${action}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${lib.token()}`, 'x-goog-user-project': projectId, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`Auth refused accounts${action}: ${res.status}`)
+    return res.json()
+  }
+  const squat = async (name) => {
+    const { localId } = await accounts('', { email: address(name), password: randomBytes(12).toString('hex'), displayName: 'Maker', emailVerified: false })
+    made.add(localId)
+    return localId
+  }
+  const lookup = async (uid) => (await accounts(':lookup', { localId: [uid] })).users?.[0] ?? {}
+  const theirsNow = (u) => u.emailVerified === true && !u.disabled && !u.displayName
+  const markDoc = (uid) => `${documents}/system%3Atakeover/${uid}`
+
+  const squatted = await squat('squatted')
+  ok('proving an address somebody else signed up with takes the account over', uidOf(await signInBy(address('squatted'))) === squatted && theirsNow(await lookup(squatted)))
+  ok('and nothing is left to finish', (await lib.api('GET', markDoc(squatted))).status === 404)
+
+  const halfway = await squat('halfway')
+  const mark = `takeover-${randomBytes(18).toString('base64url')}`
+  try {
+    await lib.api('PATCH', markDoc(halfway), { fields: { mark: { stringValue: mark }, at: { stringValue: new Date().toISOString() } } })
+    await accounts(':update', { localId: halfway, disableUser: true, displayName: mark })
+    ok('one that stopped halfway is finished by the next code', uidOf(await signInBy(address('halfway'))) === halfway && theirsNow(await lookup(halfway)))
+    ok('and nothing is left of it', (await lib.api('GET', markDoc(halfway))).status === 404)
+  } finally {
+    await lib.api('DELETE', markDoc(halfway))
+  }
+
+  const barred = await squat('barred')
+  await accounts(':update', { localId: barred, disableUser: true })
+  ok('an account an administrator disabled is not', !(await prove(address('barred'))).json?.customToken && (await lookup(barred)).disabled === true)
 } catch (e) {
   ok('the run finished', false, e.message)
 } finally {

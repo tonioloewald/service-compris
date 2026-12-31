@@ -11,6 +11,8 @@
  * are anonymous: an unconfigured host fails CLOSED, never open.
  */
 
+import type { Takeover } from './takeover'
+
 /** A verified token's claims. `uid` is the stable principal id. */
 export interface VerifiedIdentity {
   uid: string
@@ -37,11 +39,14 @@ export interface IdentityProvider {
    * their account, created verified if there is none, and a custom token the
    * client exchanges for a session (`signInWithCustomToken`). Optional: a
    * provider without it has no email sign-in. Rejects for a disabled account.
+   * An account whose address was never proven is taken over from its maker,
+   * calling `takeover` as it goes, so one that stops partway is finished by the
+   * next code (takeover.ts).
    * The token MUST carry `mintClaims('email-code')` (auth/sign-in-level.ts):
    * `MINTED_AT`, or ending the account's sessions can't reach it
    * (sessions-ended.ts), and `SIGNED_IN_BY`, or its sign-in has no level.
    */
-  signInByEmail?(email: string): Promise<{ uid: string; customToken: string; created: boolean; tookOver?: boolean }>
+  signInByEmail?(email: string, takeover: Takeover): Promise<{ uid: string; customToken: string; created: boolean }>
   /**
    * A NEW sign-in, for a device that `approver` let in by pairing (D33; D34,
    * #5063): an identity of its own with no address, and a custom token for it.

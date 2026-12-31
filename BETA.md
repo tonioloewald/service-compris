@@ -1085,7 +1085,9 @@ await post({ action: 'approve', key })   // → { approved: true }; or { code: "
   platform mints (pairing, an emailed code) carry a `tosijs_minted_at` claim,
   and `end-all` records when it ran, so a token minted, or a pairing approved,
   before it can't start a session after it. Proving an email address that sits
-  unverified on an account ends its earlier sessions the same way.
+  unverified on an account ends its earlier sessions the same way. The account
+  is disabled while that happens; if it stops partway, asking for another code
+  finishes it.
   - **What's left:** another instance may honour a token from before the end
     for up to 10 seconds (role resolution caches the record); pairing approval
     and redeem read it fresh, so that can't become a lasting session.

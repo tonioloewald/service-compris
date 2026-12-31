@@ -92,6 +92,12 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - **An access filter grants only by returning the row.** One that returned
     nothing was taken for a grant by `/blob` and `/docs`. A manifest can't
     compile to one; a config written in TypeScript could.
+- **Taking over an account whose address was never proven can't stop halfway**
+  (#4992). A failure in the middle left the account disabled, and refused the
+  address's holder from then on; one just after left devices its maker had
+  paired signed in. Now the account stays disabled until all of it is done, and
+  the next code finishes it. An account an administrator disabled stays so. One
+  already stuck this way must be enabled by hand, in the Firebase console.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.
