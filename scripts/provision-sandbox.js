@@ -687,6 +687,7 @@ async function main() {
   // provisioner walked straight into it.
   run(`bun scripts/use-project.js ${ALIAS}`, { dryRun: dry })
   run('bun run build', { dryRun: dry })
+  run('npm install --no-audit --no-fund', { dryRun: dry, cwd: path.join(projectRoot, 'functions') })
   run('bun run build', { dryRun: dry, cwd: path.join(projectRoot, 'functions') })
   // `--force` accepts the Artifact Registry cleanup-policy prompt. Without it a
   // FULLY SUCCESSFUL deploy still exits non-zero ("could not set up cleanup

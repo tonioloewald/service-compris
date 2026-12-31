@@ -20,7 +20,7 @@ them on a throwaway host provisioned with `--test-password-signin`). Read
 
 ```bash
 git clone https://github.com/tonioloewald/service-compris
-cd service-compris && bun install
+cd service-compris && bun install && npm --prefix functions install
 
 # Dry run first — it changes nothing and reports exactly what it would do.
 bun scripts/provision-sandbox.js --alias mine --project <id> --profile platform
@@ -209,7 +209,7 @@ ours carries `access-control-allow-origin` and `x-ratelimit-*` headers.
 not in the repository, so changing version leaves them alone:
 
 ```bash
-git fetch --tags && git checkout v0.8.2 && bun install
+git fetch --tags && git checkout v0.8.2 && bun install && npm --prefix functions install
 ```
 
 `main` is the next release, unfinished. Don't run a host you care about on it.
@@ -259,7 +259,7 @@ staying on one means staying without them.
 
    ```bash
    bun run backup -- --out ~/try          # on the version you run now
-   git checkout <new version> && bun install
+   git checkout <new version> && bun install && npm --prefix functions install
    bun run import:local -- ~/try/<snapshot> --data ~/try/host
    bun run serve:local -- --data ~/try/host     # http://localhost:5001
    ```
@@ -280,7 +280,7 @@ staying on one means staying without them.
 
 ```bash
 bun run backup
-git checkout v0.8.2 && bun install && bun run deploy
+git checkout v0.8.2 && bun install && npm --prefix functions install && bun run deploy
 ```
 
 That puts back the code, the rules, the indexes and the Hosting settings.

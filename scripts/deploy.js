@@ -209,6 +209,9 @@ try {
 
   step('Build client and functions')
   if (hasSite) run('bun run build')
+  // `bun install` at the root doesn't reach functions/, which npm manages. In
+  // step already, this takes about a second.
+  run('npm install --no-audit --no-fund', { cwd: path.join(lib.projectRoot, 'functions') })
   run('npm run build', { cwd: path.join(lib.projectRoot, 'functions') })
 
   step('Firestore rules and indexes (first: sign-in needs the contacts index)')
