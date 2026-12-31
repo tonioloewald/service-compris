@@ -92,6 +92,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   - **An access filter grants only by returning the row.** One that returned
     nothing was taken for a grant by `/blob` and `/docs`. A manifest can't
     compile to one; a config written in TypeScript could.
+- **A functions deploy first runs the compiled code under Node** (#4892): every
+  endpoint loads, and a stored procedure compiles and runs. A build that is
+  broken only there stops the deploy instead of reaching the host.
 - **A host says which version it runs** (#4452). `GET /hello` answers the release
   line (`api`) and the manifest formats it installs, and the exact `release` to
   a signed-in caller. BETA.md section 1b: how to pin a version, try one, and go

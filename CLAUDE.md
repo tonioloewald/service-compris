@@ -125,7 +125,7 @@ npx -y firebase-tools@latest emulators:start --only auth,functions,firestore
 
 Emulator ports (see `firebase.json`): UI 4000, functions 5001, hosting 5002, firestore 8080, auth 9099, storage 9199. `bun run kill-ports` stops whatever of ours is listening on them (the emulators, `serve:local`, the rooms host); anything else there is named and left running, and the script exits 1. `start-emulated` runs it first.
 
-Note: `functions/` is npm-managed — `firebase.json`'s `predeploy` runs `npm run lint` + `npm run build` — even though the root project uses Bun. **No lockfile is tracked**: `.gitignore` excludes `package-lock.json`, so deploys resolve the semver ranges in `functions/package.json` afresh. `bun test` still works there for running tests.
+Note: `functions/` is npm-managed — `firebase.json`'s `predeploy` runs `npm run lint` + `npm run build`, then `scripts/smoke-functions.cjs`, which runs the compiled code under Node (the tests run the sources under Bun, and tjs-lang gives each its own build) — even though the root project uses Bun. **No lockfile is tracked**: `.gitignore` excludes `package-lock.json`, so deploys resolve the semver ranges in `functions/package.json` afresh. `bun test` still works there for running tests.
 
 Cloud Functions installs with `NODE_ENV=production`, which **skips devDependencies**. A package the deployed code loads must be in `dependencies`, or the new revision fails to start while the old one keeps serving (it happened with `marked`). `deploy-dependencies.test.ts` scans the sources for this, and the deploy check fails when a function is not serving its newest revision.
 

@@ -32,6 +32,10 @@ const steps = [
   { name: 'client tests', cmd: 'bun test ./src ./scripts ./extensions' },
   { name: 'functions tests', cmd: 'bun test', cwd: path.join(root, 'functions') },
   { name: 'functions lint', cmd: 'npm run lint', cwd: path.join(root, 'functions') },
+  {
+    name: 'the compiled functions run under Node',
+    cmd: 'npm --prefix functions run -s build && node scripts/smoke-functions.cjs',
+  },
   { name: 'the tarball imports', cmd: 'bun scripts/verify-package.js' },
 ]
 

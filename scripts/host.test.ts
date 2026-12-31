@@ -526,6 +526,11 @@ describe('every functions deploy makes the outbound log exclusion, or refuses (0
     const base = JSON.parse(readFileSync(resolve(import.meta.dir, '..', 'firebase.json'), 'utf8'))
     const fns = Array.isArray(base.functions) ? base.functions : [base.functions]
     for (const f of fns) expect(f.predeploy).toContain('bun scripts/ensure-log-exclusion.js')
+    // And the compiled code is run under Node, after it is built (#4892).
+    for (const f of fns) {
+      const at = (step: string) => (f.predeploy as string[]).findIndex((s) => s.includes(step))
+      expect(at('smoke-functions.cjs')).toBeGreaterThan(at('run build'))
+    }
     const { hostFirebaseConfig } = await import('./sandbox-lib.js')
     const shared = hostFirebaseConfig(base, { codebase: 'sync', database: 'sync-db', bucket: 'b', site: 'none', shared: true })
     for (const f of shared.functions) expect(f.predeploy).toContain('bun scripts/ensure-log-exclusion.js')
