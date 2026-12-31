@@ -118,12 +118,13 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   The guide only said `bun install`, which doesn't reach `functions/`: a new
   host's first deploy couldn't compile, and an upgraded one was checked against
   the old version's packages.
-- **Nothing a stranger sends can cost more than its size** (#5008). Lint refuses
-  a regex that can, and a test feeds each parser reachable without a sign-in
-  thousands of repeated shapes. They found eleven patterns to replace. The
-  one a request could reach was `/preview`: 16 KB of slashes took 0.1 s before its rate limit was
-  asked. A post's preview image is no longer taken from an address holding a `(`,
-  which was cut short there.
+- **The platform's own parsers take time in proportion to their input** (#5008).
+  Lint refuses a regex that doesn't, and a test feeds each parser reachable
+  without a sign-in thousands of repeated shapes. They found eleven patterns to
+  replace. The one a request could reach was `/preview`: 16 KB of slashes took
+  0.1 s before its rate limit was asked. A `pattern` in a manifest is its
+  author's, and isn't checked. A post's preview image is no longer taken from an
+  address holding a `(`, which was cut short there.
 - **A host says which version it runs** (#4452). `GET /hello` answers the release
   line (`api`) and the manifest formats it installs, and the exact `release` to
   a signed-in caller. BETA.md section 1b: how to pin a version, try one, and go
