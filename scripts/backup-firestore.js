@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 
 /**
- * Back up production Firestore to timestamped JSON on disk.
+ * Back up a host's Firestore to timestamped JSON on disk: production's, or
+ * another's by `--alias`.
  *
  * The blog is append-mostly and small, so a full dump every time is simpler and
  * safer than an incremental scheme — there is no merge logic to get wrong, and
@@ -12,7 +13,8 @@
  * thing that destroys data.
  *
  * Backups land OUTSIDE the repo by default (~/Backups/tosijs-platform/<project-id>,
- * namespaced so two projects cannot prune each other). A backup
+ * namespaced so two projects cannot prune each other, and by database for a host
+ * that has one of its own in a shared project). A backup
  * inside the working tree is destroyed by the same `rm -rf`, bad merge or stray
  * `git clean` that destroys everything else, so it is not a failsafe. Nothing
  * here is ever committed.
@@ -28,6 +30,8 @@
  * Usage:
  *   bun run backup                      # dump every collection the database has
  *                                       # (minus caches: see backup-lib.js)
+ *   bun run backup -- --alias sandbox   # another host of .firebaserc's (#5014);
+ *                                       # one marked as someone's needs --i-own-this-host
  *   bun run backup -- --out <dir>       # write somewhere else
  *   bun run backup -- --collection post # dump one collection
  *   bun run backup -- --quiet           # only print the summary line (for cron)
@@ -61,8 +65,8 @@ const adminDir = path.join(projectRoot, 'functions', 'node_modules', 'firebase-a
 // five, so storage areas' file metadata, installed manifests, the registry and
 // grants were not backed up at all (found 2026-10-05: 132 new documents, same
 // "859 docs").
-import { collectionDir, selectCollections } from './backup-lib.js'
-import { hostDatabaseOf } from './sandbox-lib.js'
+import { backupFolder, collectionDir, ownedSnapshot, selectCollections } from './backup-lib.js'
+import { assertHost, hostDatabaseOf, resolveSandbox } from './sandbox-lib.js'
 
 const args = process.argv.slice(2)
 const flag = (name) => {
@@ -86,11 +90,29 @@ function getProjectId() {
   }
 }
 
-const PROJECT_ID = getProjectId()
+// `--alias` with nothing after it must not quietly mean production.
+const ALIAS = has('alias') ? flag('alias') : 'default'
+if (!ALIAS || ALIAS.startsWith('--')) {
+  console.error('Error: --alias needs a name from .firebaserc')
+  process.exit(1)
+}
+let PROJECT_ID
+try {
+  PROJECT_ID = ALIAS === 'default' ? getProjectId() : resolveSandbox(ALIAS).projectId
+} catch (e) {
+  console.error(`Error: ${e.message}`)
+  process.exit(1)
+}
 if (!PROJECT_ID) {
   console.error('Error: could not read project ID from .firebaserc')
   process.exit(1)
 }
+// Reading is not harmless here: it copies people's contact details to this Mac.
+// So a host marked as somebody's is backed up by whoever says they operate it.
+// Production needs no marker, and the emulator holds nobody's data.
+if (ALIAS !== 'default' && !process.env.FIRESTORE_EMULATOR_HOST) await assertHost(PROJECT_ID, { alias: ALIAS })
+// The host's database (#4845): a shared host's own, else the default.
+const DATABASE = hostDatabaseOf(PROJECT_ID, { alias: ALIAS })
 
 // Timestamp is filesystem- and sort-safe: 2026-09-05T12-00-00Z
 const stamp = new Date().toISOString().replace(/:/g, '-').replace(/\..*$/, 'Z')
@@ -102,7 +124,7 @@ const stamp = new Date().toISOString().replace(/:/g, '-').replace(/\..*$/, 'Z')
 const outRoot =
   flag('out') ||
   process.env.TOSIJS_BACKUP_DIR ||
-  path.join(os.homedir(), 'Backups', 'tosijs-platform', PROJECT_ID)
+  path.join(os.homedir(), 'Backups', 'tosijs-platform', backupFolder(PROJECT_ID, DATABASE))
 const outDir = path.join(outRoot, stamp)
 const only = flag('collection')
 
@@ -136,9 +158,7 @@ async function makeReader() {
       path.join(adminDir, 'lib/firestore/index.js')
     )
     initializeApp({ projectId: PROJECT_ID })
-    // The host's database (#4845): a shared host's own, else the default.
-    const databaseId = hostDatabaseOf(PROJECT_ID, { alias: 'default' })
-    const db = databaseId === '(default)' ? getFirestore() : getFirestore(databaseId)
+    const db = DATABASE === '(default)' ? getFirestore() : getFirestore(DATABASE)
     return {
       transport: emulator ? 'admin(emulator)' : 'admin',
       list: async () => (await db.listCollections()).map((c) => c.id),
@@ -166,7 +186,7 @@ async function makeReader() {
     process.exit(1)
   }
 
-  const base = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${hostDatabaseOf(PROJECT_ID, { alias: 'default' })}/documents`
+  const base = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE}/documents`
   return {
     transport: 'rest(gcloud-token)',
     list: async () => {
@@ -333,6 +353,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       project: PROJECT_ID,
+      database: DATABASE,
       takenAt: new Date().toISOString(),
       transport: reader.transport,
       collections: results,
@@ -377,7 +398,7 @@ if (failed > 0 || totalDocs === 0) {
 // pruned only if ALL of the following hold:
 //   - it is a real directory, not a file and not a symlink;
 //   - it contains a readable manifest.json;
-//   - that manifest's `project` matches the project we just backed up;
+//   - that manifest's `project` and `database` are the ones we just backed up;
 //   - that manifest records a COMPLETE run (F22: a `--collection x` partial must
 //     not occupy a retention slot and displace a full snapshot).
 // Anything failing a check is skipped and REPORTED, never silently kept or killed.
@@ -406,8 +427,7 @@ if (keep > 0) {
       else if (!st.isDirectory()) why = 'not a directory'
       else {
         const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf-8'))
-        if (m.project !== PROJECT_ID) why = `belongs to project ${m.project}`
-        else if (!m.complete) why = 'partial snapshot'
+        why = ownedSnapshot(m, PROJECT_ID, DATABASE)
       }
     } catch {
       why = 'no readable manifest.json'

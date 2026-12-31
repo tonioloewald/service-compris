@@ -300,7 +300,6 @@ describe('the one host rule (0.6.0 re-review MB)', () => {
     'scripts/provision-sandbox.js': 'makes the host: ownProjectRefusal and preDeployRefusals instead (pinned below)',
     'scripts/seed-emulators.js': 'emulator demo projects only',
     'scripts/audit-host.js': 'reads only (accounts:query is a POST that reads)',
-    'scripts/backup-firestore.js': 'reads the host; writes only local files',
     'scripts/backup-storage.js': 'reads the host; writes only local files',
     'scripts/cli-login.js': "talks to the host's own API as a signed-in user; the host's RBAC decides",
     'scripts/restore-firestore.js': "writes through the host's own API as a signed-in user; the host's RBAC decides",

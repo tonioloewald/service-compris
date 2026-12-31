@@ -271,7 +271,8 @@ staying on one means staying without them.
    claim it, install your manifests, and copy the logs you need with
    `scripts/restore-collection.js` ([section 4b](#4b-replicating-a-collection-and-committing-several-documents-at-once)).
    There is no tool to copy every collection to another project.
-3. **Then the real one.** `bun run backup`, the release's "Upgrading a host"
+3. **Then the real one.** `bun run backup` (`-- --alias <host>` for one that
+   isn't `default` in `.firebaserc`), the release's "Upgrading a host"
    steps, `bun run deploy`. The deploy checks the host from outside and says
    which line it now runs.
 

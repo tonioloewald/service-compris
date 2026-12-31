@@ -74,7 +74,7 @@ bun run build:site     # Build the doc site into docs/ (GitHub Pages serves main
 bun build              # Build client to dist/
 bun format             # Format code with Prettier
 bun run deploy         # THE deploy: whole host in order (indexes → functions+rules+hosting), then checks it
-bun run backup         # Snapshot production Firestore (always, before a production deploy; files are not included)
+bun run backup         # Snapshot production Firestore (always, before a production deploy; files are not included); `-- --alias <host>` for another
 bun scripts/migrate-persons.js --alias <alias>  # 0.9.0: move a host's records from sign-ins to persons (dry run; its header has the order)
 bun run backup:key     # Once per Mac: the key the off-site archive is sealed with (copy it to a password manager: the Keychain doesn't sync)
 bun run backup:decrypt <file|folder> [--key-stdin]  # Open sealed off-site archives or blobs for a restore

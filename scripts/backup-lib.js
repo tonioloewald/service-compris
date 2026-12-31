@@ -62,6 +62,24 @@ export function selectCollections(ids) {
 }
 
 /**
+ * The folder a host's snapshots go in: its project, and its database when it
+ * has one of its own in a project it shares. The default database keeps the
+ * plain name, so earlier backups stay where they are.
+ */
+export const backupFolder = (projectId, database = '(default)') => (database === '(default)' ? projectId : `${projectId}--${database}`)
+
+/** Why pruning must leave this snapshot alone, or null when it is a whole one of the same host's. */
+export const ownedSnapshot = (manifest, projectId, database = '(default)') =>
+  manifest.project !== projectId
+    ? `belongs to project ${manifest.project}`
+    : // Snapshots from before 0.9 name no database: they were the default's.
+      (manifest.database ?? '(default)') !== database
+      ? `belongs to database ${manifest.database ?? '(default)'}`
+      : manifest.complete
+        ? null
+        : 'partial snapshot'
+
+/**
  * Is `file` one of this project's off-site archives? Plain (`.tar.gz`, before
  * #4835 or `--plaintext`) or sealed (`.tar.gz.tjse`). The snapshot's timestamp
  * comes right after the project id, so sorting the names sorts them by age

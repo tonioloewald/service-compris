@@ -108,6 +108,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   there that isn't one plain word is shown only in the manifest.
 - **Deleting an account deletes 25 rows at a time, not one** (#4996), so a large
   one is less likely to outlast the request.
+- **`bun run backup -- --alias <host>`** backs up any host, not only the one
+  `.firebaserc` calls `default` (#5014), its named database included. One marked
+  as somebody's needs `--i-own-this-host`.
 - **A functions deploy first runs the compiled code under Node** (#4892): every
   endpoint loads, and a stored procedure compiles and runs. A build that is
   broken only there stops the deploy instead of reaching the host.

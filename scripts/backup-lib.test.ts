@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { LOCAL_ONLY, collectionDir, exclusionReason, selectCollections } from './backup-lib.js'
+import { LOCAL_ONLY, backupFolder, collectionDir, exclusionReason, ownedSnapshot, selectCollections } from './backup-lib.js'
 
 // What production had on 2026-10-06.
 const PROD = [
@@ -42,6 +42,25 @@ describe('selectCollections', () => {
 
   test('everything kept off-site-private is something that is backed up', () => {
     for (const name of Object.keys(LOCAL_ONLY)) expect(backup).toContain(name)
+  })
+})
+
+describe("two hosts' backups never mix (#5014)", () => {
+  test('a folder for each project, and for each database of a shared one; the default keeps the plain name', () => {
+    expect(backupFolder('proj')).toBe('proj')
+    expect(backupFolder('proj', '(default)')).toBe('proj')
+    expect(backupFolder('proj', 'sync-db')).toBe('proj--sync-db')
+  })
+
+  test('pruning touches only whole snapshots of the same project and database', () => {
+    const whole = { project: 'proj', database: 'sync-db', complete: true }
+    expect(ownedSnapshot(whole, 'proj', 'sync-db')).toBeNull()
+    expect(ownedSnapshot({ ...whole, complete: false }, 'proj', 'sync-db')).toBe('partial snapshot')
+    expect(ownedSnapshot(whole, 'other', 'sync-db')).toContain('project proj')
+    expect(ownedSnapshot(whole, 'proj')).toContain('database sync-db')
+    // From before snapshots named their database: the default's.
+    expect(ownedSnapshot({ project: 'proj', complete: true }, 'proj')).toBeNull()
+    expect(ownedSnapshot({ project: 'proj', complete: true }, 'proj', 'sync-db')).toContain('database (default)')
   })
 })
 
