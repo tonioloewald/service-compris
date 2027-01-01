@@ -48,6 +48,8 @@ time, carry the entry with the code.
 | [D33](#d33) | A signed-in device signs in another by QR code (pairing), and a person can end every session | this repo |
 | [D34](#d34) | A person is not a sign-in: sign-ins are a person's ways in, and what a person has (authority on the host, each app's records) are separate holdings, removed separately | this repo |
 | [D35](#d35) | A failed request tells an unsigned caller as little as possible: one answer whatever went wrong. Only a trusted caller (a role holder signed in with 2FA or better) is told roles, rules, configuration or internal errors | this repo |
+| [D36](#d36) | Anyone may send a collection a report it can't read back: an add-only grant, and a private link that reads one report and its replies | this repo |
+| [D37](#d37) | A row of an immutable collection never changes, but a role the manifest names may withdraw it: emptied, its id retired, and every replica told | this repo |
 
 ---
 
@@ -1319,3 +1321,33 @@ that reads one report and its replies.** *(2026-12-20, owner; first use the supp
 - **Lands in:** this repo, 0.10.0 (after 0.9.0's persons work).
 
 Board: #5129, #5622.
+
+---
+
+## D37
+**A row of an immutable collection never changes, but a role the manifest names may withdraw it.**
+*(2027-01-01, owner; first use restricting a virta task after it was written)*
+
+- **The question:** a task is restricted to a few readers after it was created. Its events are
+  immutable rows that anyone on the board could read, and they say nothing about a restriction.
+- **The choice:** the client writes the task again under a new path, with the restriction on every
+  row from the start. Not a field of an immutable row that a role may change, and not a rule that
+  reads a second document: rules stay about the row in front of them, and no row is ever edited.
+- **What that needs:** the old rows must stop being readable. Today an immutable collection
+  refuses every delete, and a delta (`since=`) never tells a replica that a row went.
+- **Withdrawal:**
+  - A collection's manifest names the roles that may withdraw. Unless it does, nobody may, and
+    `immutable` means what it meant before.
+  - One `/docs` batch writes the new rows and withdraws the old ones, all or nothing.
+  - A withdrawn row loses its content. Its id and the fact that it was withdrawn stay, under a new
+    `_seq`, so every replica hears of it and drops its copy. The id is never used again, which
+    keeps the reason deletes were refused: nothing lands twice at two places in the order.
+  - Whoever could list the row learns that the id is gone, and not where it went or why. Who
+    withdrew it, and when, is told only to those who may withdraw.
+- **What it can't do:** take back what someone has read, or what a backup or a replica that never
+  reconnects still holds. The page or tool that offers it says so.
+- **Adding it by upgrade** loosens a promise made to rows already stored, so the install asks for
+  approval, naming the roles.
+- **Lands in:** this repo, 0.10.0.
+
+Board: #5670, #4449.
