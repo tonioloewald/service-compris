@@ -347,6 +347,74 @@ function f({ input, caller }) {
   })
 })
 
+// What the 0.7.0 re-review tried by hand (m12, #4915). An installer compiles a
+// stranger's source on the host before anyone has approved it.
+describe('hostile source (#4915)', () => {
+  const ran = globalThis as unknown as { __hostile?: number }
+  const mark = 'globalThis.__hostile++'
+  const body = (line: string) => `function f({ input: { x: '' }, caller: null }) {\n  ${line}\n  return { ok: true }\n}`
+  const attempt = async (source: string) => {
+    const { compileProcedure, runProcedure } = await import('./vm')
+    ran.__hostile = 0
+    const out = compileProcedure(source, [])
+    const caller = { uid: 'uid-me', person: 'person-me', roles: ['author'] }
+    const run = 'ast' in out ? await runProcedure(out.ast, { input: { x: 'a' }, caller }, {}, { fuel: 500, timeoutMs: 2000 }) : undefined
+    return { refused: 'error' in out, executed: ran.__hostile, caller, error: run?.error }
+  }
+
+  test('code that would run while it is compiled is refused, and did not run', async () => {
+    // The probe counts when it does run.
+    ran.__hostile = 0
+    new Function(mark)()
+    expect(ran.__hostile).toBe(1)
+    for (const source of [
+      `test 'x' { ${mark} }\n${body('')}`,
+      `${body('')}\ntest 'x' { ${mark} }`,
+      `function f(x: 1) -> ${mark} { return { ok: true } }`,
+      `wasm { ${mark} }\n${body('')}`,
+      `${mark}\n${body('')}`,
+      `import fs from 'fs'\n${body('')}`,
+      body(`unsafe { ${mark} }`),
+      body(`let g = new Function('${mark}')`),
+      body(`let g = Function('${mark}')`),
+      body(`let g = eval('${mark}')`),
+      body(`let g = (0, eval)('${mark}')`),
+      body(`let g = input.constructor.constructor('${mark}')()`),
+      body("let m = import('fs')"),
+      body("let m = require('fs')"),
+    ]) {
+      const { refused, executed } = await attempt(source)
+      expect({ source, refused, executed }).toEqual({ source, refused: true, executed: 0 })
+    }
+  })
+
+  test('a default that is code never runs, at compile or at run', async () => {
+    for (const code of [`(() => { ${mark} })()`, `new Function('${mark}')()`]) {
+      expect((await attempt(`function f({ input: ${code}, caller: null }) { return { ok: true } }`)).executed).toBe(0)
+    }
+  })
+
+  test("writing to the caller is refused, and nothing a procedure does to its own copy changes who called", async () => {
+    for (const line of ["caller.uid = 'uid-victim'", "caller['uid'] = 'uid-victim'", "let c = caller\n  c.uid = 'uid-victim'", "let caller = { uid: 'uid-victim' }"]) {
+      expect({ line, refused: (await attempt(body(line))).refused }).toEqual({ line, refused: true })
+    }
+    for (const line of ["caller = { uid: 'uid-victim' }", "caller.roles.push('admin')", "Object.assign(caller, { uid: 'uid-victim' })"]) {
+      expect({ line, caller: (await attempt(body(line))).caller }).toEqual({ line, caller: { uid: 'uid-me', person: 'person-me', roles: ['author'] } })
+    }
+  })
+
+  test('a procedure that renames its caller still claims for the one who called', async () => {
+    const forged = PURCHASE.replace("caller: null }) {", "caller: null }) {\n  caller = { uid: 'uid-eve', person: 'person-eve', roles: ['admin'] }")
+    expect(forged).not.toBe(PURCHASE)
+    const { handler, row, signIn } = await runHarness({ source: forged })
+    signIn('uid-bob')
+    const r = await call(handler, { path: '/run/shop:appstore-notification', body: { signedTransaction: 'bought' } })
+    expect([r.status, r.body]).toEqual([200, { entitlement: 'unlimited', claimed: true, reason: '', applied: true }])
+    expect(await row('person-bob', 'unlimited')).toMatchObject({ person: 'person-bob' })
+    expect(await row('person-eve', 'unlimited')).toEqual({})
+  })
+})
+
 describe('what a test may say entitlementApply answered (#4895)', () => {
   const problems = async (account: boolean, answer: unknown) =>
     (

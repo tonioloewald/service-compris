@@ -118,6 +118,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   one** (#6245). The check asked about Hosting in a way Google answers with
   "disabled" whatever is there, so a live static site would have been deployed
   over. Since 0.6.0. Without `--shared`, any project with a site is refused now.
+- **The check before a functions deploy asks Node what a cold start loads**
+  (#4916), and refuses when tjs-lang or Apple's library is among it. Hostile
+  procedure sources now have standing tests (#4915).
 - **A procedure's test can't claim what its purchase rules out** (#4895): one that
   says `entitlementApply` applied a purchase with no account, or answered
   `no-account` for one that has it, now fails, and so refuses the install.
