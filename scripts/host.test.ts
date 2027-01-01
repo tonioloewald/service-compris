@@ -730,7 +730,7 @@ describe('a script refuses flags it does not know', () => {
     }
     expect(run('--help')).toMatchObject({ code: 0 })
     expect(run('--help').out).toContain('usage: bun scripts/provision-sandbox.js')
-    const bad = run('--alias', 'sandbox', '--bucket-locaton', 'EU')
+    const bad = run('--alias', 'no-such-host', '--bucket-locaton', 'EU')
     expect(bad.code).toBe(2)
     expect(bad.out).toContain('unknown flag: --bucket-locaton')
   })

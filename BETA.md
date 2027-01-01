@@ -87,12 +87,13 @@ The app's Hosting reaches `/feed` and link previews through its own rewrites.
 (`https://<region>-<project>.cloudfunctions.net`), so add that host under
 Authentication > Settings > Authorized domains, or Google sign-in is refused there.
 
-For a low-risk or development host, it can go into a Firebase project an app
-already uses, so the app's own sign-ins are the host's. The provisioner refuses
-`--shared` for a new host (D31, #4906); an existing shared host re-provisions. It must not deploy over
-the app. Our rules are deny-all and would cut off the app's clients. And a
-`--force` deploy deletes every function in its codebase, and every index in its
-database, that its source doesn't name. So a shared host owns its own of each:
+**A new host can't share an app's project** (D31, #4906): the provisioner
+refuses `--shared` for one. What follows is for a shared host that exists
+already, and this command re-provisions it. Such a host uses the app's own
+sign-ins, and must not deploy over the app. Our rules are deny-all and would cut
+off the app's clients. And a `--force` deploy deletes every function in its
+codebase, and every index in its database, that its source doesn't name. So a
+shared host owns its own of each:
 
 ```bash
 bun scripts/provision-sandbox.js --alias sync --project <app's project> --profile platform \
@@ -1082,8 +1083,9 @@ const { key, code, redeem, link } = await post({ action: 'pair' })  // show link
 // … poll every ~2 s with what only this page holds:
 const r = await post({ action: 'redeem', key, redeem })  // 202 { pending }, 200 { customToken }, or 410
 // The signed-in device (with its ID token), from the QR's #k=<key> or the typed code:
+// send { code: "K7F2-9QXM" } in place of { key } when it was typed.
 await post({ action: 'inspect', key })   // → { requester: { device: "Safari on macOS", at }, expiresInSeconds }
-await post({ action: 'approve', key })   // → { approved: true }; or { code: "K7F2-9QXM" } for either
+await post({ action: 'approve', key })   // → { approved: true }
 ```
 
 - **Three secrets:** `key` (in the QR) and `code` let a signed-in person

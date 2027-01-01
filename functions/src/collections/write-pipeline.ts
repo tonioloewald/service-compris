@@ -223,11 +223,6 @@ function stableStringify(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`).join(',')}}`
 }
 
-/**
- * Run the write pipeline. Mirrors `doc.ts`'s ordering
- * (existence guard → merge+stamp → strip envelope → schema → validate → unique)
- * with the §3 no-op check added before the expensive privileged reads.
- */
 const callerSchemas = new WeakMap<object, unknown>()
 /**
  * The schema the caller's content is checked against when a transform fills
@@ -249,6 +244,11 @@ function callerSchema(config: CollectionConfig): unknown {
   return relaxed
 }
 
+/**
+ * Run the write pipeline. Mirrors `doc.ts`'s ordering
+ * (existence guard → merge+stamp → strip envelope → schema → validate → unique)
+ * with the §3 no-op check added before the expensive privileged reads.
+ */
 export async function runWritePipeline(
   input: WritePipelineInput,
   deps: WritePipelineDeps

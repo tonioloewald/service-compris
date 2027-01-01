@@ -7,17 +7,24 @@
 import type { CapabilityDeclaration } from '../install/manifest'
 import { approvalName, approvalOf, type ProcedureApproval, type ProcedureDeclaration } from './declaration'
 import { isAppStoreCapability, isEntitlementCapability } from './kinds'
-import { isOutboundRead } from '../install/outbound-capability'
+import { usableOutbound } from '../install/outbound-capability'
 import type { Held } from './atoms'
 
-/** The capabilities `names` grant, by kind. Names that aren't procedure kinds are skipped (validation refuses them). */
+/**
+ * The capabilities `names` grant, by kind. Names that aren't procedure kinds are
+ * skipped (validation refuses them), and so is an outbound declaration that
+ * wouldn't pass today: its caller then finds a capability missing and refuses.
+ */
 export function heldFor(names: readonly string[], capabilities: Record<string, CapabilityDeclaration>): Held {
   const held: Held = {}
   for (const name of names) {
     const cap = capabilities[name]
     if (isAppStoreCapability(cap)) held.appstore = { name, cap }
     else if (isEntitlementCapability(cap)) held.entitlement = { name, cap }
-    else if (isOutboundRead(cap)) held.outbound = { name, cap }
+    else {
+      const outbound = usableOutbound(cap, name)
+      if (outbound) held.outbound = { name, cap: outbound }
+    }
   }
   return held
 }

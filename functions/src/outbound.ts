@@ -33,7 +33,7 @@ import { dataStore, type DataStore } from './datastore'
 import { checkRateLimit, getUserRoles } from './utilities'
 import { fail, noStore, notFound, oneAnswerIfUnsigned } from './errors'
 import { EgressRefused, fetchPublic, HeadRefused, readCappedBytes, type FetchPublicOptions } from './egress'
-import { isOutboundRead, outboundProblems, refusedUrl, type OutboundFormat, type OutboundRead } from './install/outbound-capability'
+import { refusedUrl, usableOutbound, type OutboundFormat, type OutboundRead } from './install/outbound-capability'
 import { compileVisibility } from './install/compile'
 import { parseCollection } from './collections/namespace'
 import { liveGrant } from './install/live-grant'
@@ -70,9 +70,7 @@ export async function installedOutbound(
   const parsed = parseCollection(name)
   if (parsed instanceof Error || !parsed.namespace) return null
   const declared = (await liveGrant(parsed.namespace, store, now))?.capabilities?.[name]
-  return isOutboundRead(declared) && outboundProblems(declared as unknown as Record<string, unknown>, name).length === 0
-    ? declared
-    : null
+  return usableOutbound(declared, name)
 }
 
 /**

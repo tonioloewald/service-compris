@@ -122,6 +122,9 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   store** (#1621): on SQLite, a single write into a sub-collection looked where
   nothing is stored. Nothing could reach it, since a manifest can't declare a
   sub-collection yet. The store's `isUnique` no longer takes a collection.
+- **A procedure holds a feed capability only if it would pass the install check
+  today** (#4997), as `/outbound` already asked. One that wouldn't is refused
+  when the procedure runs.
 - **The check before a functions deploy asks Node what a cold start loads**
   (#4916), and refuses when tjs-lang or Apple's library is among it. Hostile
   procedure sources now have standing tests (#4915).

@@ -73,6 +73,14 @@ export interface OutboundRead {
 export const isOutboundRead = (cap: unknown): cap is OutboundRead =>
   !!cap && typeof cap === 'object' && (cap as { kind?: unknown }).kind === 'outbound' && (cap as { accept?: unknown }).accept !== undefined
 
+/**
+ * The declaration, if it would pass the install check today; null otherwise. A
+ * stored one may not (a record written some other way, or before a rule was
+ * added), and then it grants nothing, to `/outbound` or to a procedure (#4997).
+ */
+export const usableOutbound = (cap: unknown, name: string): OutboundRead | null =>
+  isOutboundRead(cap) && outboundProblems(cap as unknown as Record<string, unknown>, name).length === 0 ? cap : null
+
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
 
 const REFUSE_ENTRY: Record<keyof OutboundRefuse, { test: (s: string) => boolean; expect: string }> = {

@@ -347,6 +347,15 @@ function f({ input, caller }) {
   })
 })
 
+test("a feed capability that wouldn't pass the install check today is not held, as /outbound refuses it (#4997)", async () => {
+  const { heldFor } = await import('./approvals')
+  const reads = { kind: 'outbound', accept: ['rss'], maxBytes: 1000, perHostPerMinute: 10, access: [{ role: 'public', use: 'ALL' }] }
+  expect(Object.keys(heldFor(['shop:feeds'], { 'shop:feeds': reads } as never))).toEqual(['outbound'])
+  for (const wrong of [{ maxBytes: undefined }, { perHostPerMinute: 0 }, { accept: ['html'] }, { refuse: { hosts: ['HTTPS://x'] } }]) {
+    expect({ wrong, held: Object.keys(heldFor(['shop:feeds'], { 'shop:feeds': { ...reads, ...wrong } } as never)) }).toEqual({ wrong, held: [] })
+  }
+})
+
 // What the 0.7.0 re-review tried by hand (m12, #4915). An installer compiles a
 // stranger's source on the host before anyone has approved it.
 describe('hostile source (#4915)', () => {

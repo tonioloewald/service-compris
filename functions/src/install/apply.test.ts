@@ -469,6 +469,12 @@ describe('revoking never drops rows', () => {
     expect((d as { records: InstallRecords }).records.grant.data.previews).toEqual(previews)
     const none = decideInstall({ ...base, manifest: manifest() })
     expect((none as { records: InstallRecords }).records.grant.data.previews).toEqual({})
+    // The upgrade that moves the route also asks for more, so it waits; the route it serves stays.
+    const serving = (d as { records: InstallRecords }).records.grant.data as Grant
+    const moved = { ...withPreview, version: '1.1.0', previews: { '/listen': previews['/play'] }, capabilities: { ...withPreview.capabilities, 'virta:more': { kind: 'outbound', host: 'api.github.com' } } } as never
+    const parked = decideInstall({ ...base, manifest: moved, existing: serving, previousManifest: withPreview })
+    expect(parked.status).toBe('needs-approval')
+    expect((parked as { records: InstallRecords }).records.grant.data.previews).toEqual(previews)
   })
 
   test("the configurator's reason is kept in the ledger entry (#4921)", () => {

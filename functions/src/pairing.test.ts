@@ -16,7 +16,7 @@ import { NOT_THIS_SIGNIN, SIGNIN_ONE_ANSWER, signinHandler } from './signin'
 
 /** An unsigned caller's every failure (D35, #5065). */
 const ONE = { status: SIGNIN_ONE_ANSWER.status, body: SIGNIN_ONE_ANSWER.body }
-import { PAIRING_MAX_WRONG_PER_HOUR, PAIRING_TTL_MS, deviceOf, newCode, normaliseCode } from './pairing'
+import { PAIRING_CODE_COLLECTION, PAIRING_MAX_WRONG_PER_HOUR, PAIRING_TTL_MS, deviceOf, newCode, normaliseCode } from './pairing'
 
 describe('codes and devices', () => {
   test('eight Crockford characters from 40 bits, as XXXX-XXXX; typing is forgiving', () => {
@@ -142,6 +142,20 @@ function harness({ pairPage = 'https://app.example/pair' as string | null, mints
 const ada: Caller = { uid: 'uid-ada' }
 
 describe('POST /signin: pairing', () => {
+  test('a code that points at a pairing which does not name it back finds nothing (#4997)', async () => {
+    const h = harness()
+    const first = (await h.call({ action: 'pair' })).body as Record<string, string>
+    const second = (await h.call({ action: 'pair' })).body as Record<string, string>
+    const [a, b] = await h.store.query(PAIRING_CODE_COLLECTION, { orderBy: '~' })
+    await h.store.set(a.path, { ...a.data, pairing: b.data.pairing })
+    await h.store.set(b.path, { ...b.data, pairing: a.data.pairing })
+    for (const { key, code } of [first, second]) {
+      expect((await h.call({ action: 'inspect', code }, ada)).status).toBe(404)
+      expect((await h.call({ action: 'approve', code }, ada)).status).toBe(404)
+      expect((await h.call({ action: 'inspect', key }, ada)).status).toBe(200)
+    }
+  })
+
   test('pair, inspect, approve, redeem: the new device gets a session for the approver, once', async () => {
     const h = harness()
     const pair = await h.call({ action: 'pair' })
