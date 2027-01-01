@@ -6,42 +6,6 @@ that project. A repo that is not on the board still gets a GitHub issue, because
 task for it would enroll it. The previous contents are archived in
 `reference/archive/UPSTREAM-2026-09-26.md`.
 
-## Drafted, not filed (the owner files it)
-
-### firebase-tools: `deploy --only functions:a` demands the secrets of functions it isn't deploying
-
-**Drafted 2027-01-01** against firebase-tools 16.0.1 (board #4917). Searched first: nothing open
-or closed reports it. The nearest are #9368 (14.21.0 missed secrets that exist) and #11054 (a
-codebase prefix looks up the wrong name).
-
-> **Title:** functions: `deploy --only functions:<name>` fails on a secret only an excluded function uses
->
-> firebase-tools 16.0.1, also seen on 15.x.
->
-> Two functions in one codebase. `needsSecret` declares `secrets: [defineSecret('API_KEY')]`, and
-> `plain` declares none. The project has no `API_KEY`.
->
-> `firebase deploy --only functions:plain --non-interactive`
->
-> **Expected:** `plain` deploys.
-> **Actual:** `In non-interactive mode but have no value for the secret API_KEY: API_KEY`.
-> Interactively, it asks for a value and creates the secret, for a function that isn't deployed.
->
-> `prepare` (`deploy/functions/prepare.ts`) calls `build.resolveBackend` on the whole build, which
-> runs `params.resolveParams` and so `ensureSecret` for every secret param. `--only` is applied
-> after that, in `backend.matchingBackend(wantBackend, … context.filters)`, and `resolveBackend`
-> isn't given the filters. `validate.secretsAreValid` already checks only the matching backend.
->
-> **Suggestion:** resolve only the secret params that an endpoint matching the filters binds.
-> Other params may have to stay, since they can appear in any endpoint's options.
-
-Checked offline by calling 16.0.1's own `resolveBackend` with Secret Manager stubbed empty: it
-asked for the excluded function's secret and threw that message. Not reproduced with a real deploy.
-
-The workaround: a shared host's source doesn't bind the site's functions (`siteEndpoint`,
-`functions/src/index.ts`), and the provisioner makes placeholders (`PLACEHOLDER_SECRETS`,
-`scripts/sandbox-lib.js`). Drop both once a released CLI ignores excluded functions' secrets.
-
 ## Filed
 
 ### firebase-tools: a deploy silently takes over another codebase's function of the same name and region
@@ -58,6 +22,17 @@ references.
 The guard that works around it is `functionTakeovers` in `scripts/sandbox-lib.js`, run by
 `deploy.js` and the provisioner before any deploy. Drop the guard only once a released
 firebase-tools refuses this itself, and check that against a live repro.
+
+### firebase-tools: `deploy --only functions:a` demands the secrets of functions it isn't deploying
+
+**Filed 2027-01-01:** https://github.com/firebase/firebase-tools/issues/11889 (board #4917), on
+the owner's yes. Against 16.0.1, and the same on its `main` that day. Searched first: nobody had
+reported it. Reproduced on the sandbox with a throwaway codebase; the deploy stops before it
+creates anything. The issue has the repro and the code references.
+
+The workaround: a shared host's source doesn't bind the site's functions (`siteEndpoint`,
+`functions/src/index.ts`), and the provisioner makes placeholders (`PLACEHOLDER_SECRETS`,
+`scripts/sandbox-lib.js`). Drop both once a released CLI ignores excluded functions' secrets.
 
 ### tjs-lang: the procedure store and agentRun's token route keep process-global state, ungated
 
