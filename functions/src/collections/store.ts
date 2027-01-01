@@ -107,17 +107,15 @@ export interface Store {
   delete(path: string): Promise<void>
 
   /**
-   * Is `value` free for `field` in `collection`, ignoring `excludingPath`?
+   * Is `value` free for `field` in the collection `path` is in, ignoring
+   * `path` itself? The collection is the document's own (`post/1/comment`).
+   * It isn't an argument: the name rules go by (`post/comment`) is not where
+   * anything is stored, and a store that was handed it found no value taken (#1621).
    *
    * The exclusion is what lets a document keep its own unique value across an
    * update; an implementation that drops it fails every re-save (review F12).
    */
-  isUnique(
-    collection: string,
-    field: string,
-    value: unknown,
-    excludingPath: string
-  ): Promise<boolean>
+  isUnique(field: string, value: unknown, path: string): Promise<boolean>
 
   /**
    * List documents in a collection.
@@ -379,17 +377,13 @@ export class MemoryStore implements Store {
     this.docs.delete(path)
   }
 
-  async isUnique(
-    collection: string,
-    field: string,
-    value: unknown,
-    excludingPath: string
-  ): Promise<boolean> {
+  async isUnique(field: string, value: unknown, path: string): Promise<boolean> {
     // Matches the Firestore adapter: a non-scalar (or absent) value can never
     // satisfy a unique constraint, so it is refused rather than ignored.
     if (!['string', 'number'].includes(typeof value)) return false
+    const { collection } = MemoryStore.split(path)
     for (const [p, data] of this.docs) {
-      if (p === excludingPath) continue
+      if (p === path) continue
       if (MemoryStore.split(p).collection !== collection) continue
       if (fieldValue(data, field) === value) return false
     }

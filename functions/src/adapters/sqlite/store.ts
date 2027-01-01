@@ -143,7 +143,7 @@ export class SqliteStore implements Store {
       get: (path) => this.get(path),
       set: (path, data) => this.set(path, data),
       delete: (path) => this.delete(path),
-      isUnique: (collection, field, value, excluding) => this.isUnique(collection, field, value, excluding),
+      isUnique: (field, value, path) => this.isUnique(field, value, path),
       query: (collection, options) => this.query(collection, options),
       scan: (collection, options, pageSize) => this.scan(collection, options, pageSize),
       transaction: (fn) => this.transaction(fn),
@@ -224,12 +224,7 @@ export class SqliteStore implements Store {
       : new Error(`record not found ${path}`)
   }
 
-  async isUnique(
-    collection: string,
-    field: string,
-    value: unknown,
-    excludingPath: string
-  ): Promise<boolean> {
+  async isUnique(field: string, value: unknown, path: string): Promise<boolean> {
     // As the Firestore adapter: a non-scalar or absent value never satisfies it.
     if (!['string', 'number'].includes(typeof value)) return false
     const [cond, binds] = compare(
@@ -238,11 +233,12 @@ export class SqliteStore implements Store {
       '=',
       value
     )
+    const { collection, id } = split(path)
     const row = this.db
       .query(
         `SELECT 1 FROM documents WHERE collection = ? AND id != ? AND ${cond} LIMIT 1`
       )
-      .get(collection, split(excludingPath).id, at(field), at(field), ...binds)
+      .get(collection, id, at(field), at(field), ...binds)
     return row === null
   }
 

@@ -137,7 +137,7 @@ describe('a compiled collection actually writes, end to end', () => {
     const deps = {
       now: () => '2026-09-18T00:00:00.000Z',
       isUnique: (field: string, value: unknown) =>
-        store.isUnique('demo:post', field, value, 'demo:post/a'),
+        store.isUnique(field, value, 'demo:post/a'),
     }
 
     // Schema rejection comes from the manifest's own schema.

@@ -25,6 +25,9 @@ import {
   type Store,
   type QueryOptions,
 } from './store'
+import { ALL, type CollectionMap } from './access'
+import { commitWrites } from './commit'
+import { ROLES, type UserRoles } from './roles'
 
 export interface StoreKeys {
   /** Fields usable as `collection/field=value` that match by equality. */
@@ -279,10 +282,10 @@ export function storeConformance(
             { [`${c}/a`]: { path: 'x' } },
             { unique: { [c]: ['path'] } }
           )
-          expect(await store.isUnique(c, 'path', 'y', `${c}/b`)).toBe(true)
-          expect(await store.isUnique(c, 'path', 'x', `${c}/b`)).toBe(false)
+          expect(await store.isUnique('path', 'y', `${c}/b`)).toBe(true)
+          expect(await store.isUnique('path', 'x', `${c}/b`)).toBe(false)
           // Self-exclusion, or every re-save collides with itself (review F12).
-          expect(await store.isUnique(c, 'path', 'x', `${c}/a`)).toBe(true)
+          expect(await store.isUnique('path', 'x', `${c}/a`)).toBe(true)
         },
         timeout
       )
@@ -296,7 +299,22 @@ export function storeConformance(
             { [`${other}/a`]: { path: 'x' } },
             { unique: { [c]: ['path'] } }
           )
-          expect(await store.isUnique(c, 'path', 'x', `${c}/b`)).toBe(true)
+          expect(await store.isUnique('path', 'x', `${c}/b`)).toBe(true)
+        },
+        timeout
+      )
+
+      test(
+        "in a sub-collection: among the same parent's documents (#1621)",
+        async () => {
+          const c = fresh('post')
+          const store = await harness.make(
+            { [`${c}/p/comment/a`]: { slug: 'x' } },
+            { unique: { [`${c}/comment`]: ['slug'] } }
+          )
+          expect(await store.isUnique('slug', 'x', `${c}/p/comment/b`)).toBe(false)
+          expect(await store.isUnique('slug', 'x', `${c}/p/comment/a`)).toBe(true)
+          expect(await store.isUnique('slug', 'x', `${c}/q/comment/b`)).toBe(true)
         },
         timeout
       )
@@ -306,17 +324,35 @@ export function storeConformance(
         async () => {
           const c = fresh('post')
           const store = await harness.make({}, { unique: { [c]: ['path'] } })
-          expect(await store.isUnique(c, 'path', undefined, `${c}/a`)).toBe(
+          expect(await store.isUnique('path', undefined, `${c}/a`)).toBe(
             false
           )
-          expect(await store.isUnique(c, 'path', { a: 1 }, `${c}/a`)).toBe(
+          expect(await store.isUnique('path', { a: 1 }, `${c}/a`)).toBe(
             false
           )
-          expect(await store.isUnique(c, 'path', 7, `${c}/a`)).toBe(true)
+          expect(await store.isUnique('path', 7, `${c}/a`)).toBe(true)
         },
         timeout
       )
     })
+
+    test(
+      "a batch keeps a unique field in a sub-collection: refused under the same parent, whole; free under another (#1623)",
+      async () => {
+        const c = fresh('post')
+        const store = await harness.make({ [`${c}/p/comment/a`]: { slug: 'x' } }, { unique: { [`${c}/comment`]: ['slug'] } })
+        const access = { [ROLES.admin]: { read: ALL, write: ALL, list: ALL } }
+        const rules = { [`${c}/comment`]: { unique: ['slug'], access } } as unknown as CollectionMap
+        const admin = { name: 'Test', contacts: [], roles: [ROLES.admin], principal: { uid: 'uid' } } as UserRoles
+        const commit = (...writes: [string, string][]) =>
+          commitWrites(store, writes.map(([p, slug]) => ({ p: `${c}/${p}`, data: { slug } })), rules, admin, { now: () => '2026-10-22T00:00:00.000Z' })
+        expect(await commit(['p/comment/b', 'y'], ['p/comment/c', 'x'])).toMatchObject({ status: 'refused', refusal: { p: `${c}/p/comment/c`, reason: 'unique' } })
+        expect((await store.get(`${c}/p/comment/b`)).exists).toBe(false)
+        expect(await commit(['q/comment/a', 'z'], ['q/comment/b', 'z'])).toMatchObject({ status: 'refused', refusal: { reason: 'unique' } })
+        expect(await commit(['p/comment/a', 'x'], ['q/comment/a', 'x'], ['r/comment/a', 'x'])).toMatchObject({ status: 'committed' })
+      },
+      timeout
+    )
 
     describe('query', () => {
       test(

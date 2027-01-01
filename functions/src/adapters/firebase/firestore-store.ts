@@ -102,20 +102,9 @@ export class FirestoreStore implements Store {
     await this.ref(path).delete()
   }
 
-  async isUnique(
-    _collection: string,
-    field: string,
-    value: unknown,
-    excludingPath: string
-  ): Promise<boolean> {
-    // `isUnique` derives the collection from the document path itself and needs
-    // the ref only to exclude that document from its own collision check.
-    return this.primitives.isUnique(
-      excludingPath,
-      field,
-      value,
-      this.ref(excludingPath)
-    )
+  async isUnique(field: string, value: unknown, path: string): Promise<boolean> {
+    // The ref is only to exclude the document from its own collision check.
+    return this.primitives.isUnique(path, field, value, this.ref(path))
   }
 
   async query(

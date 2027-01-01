@@ -327,7 +327,7 @@ describe('CROSS-ARCHITECTURE: same data, same behaviour, any substrate', () => {
       const deps = {
         now: () => '2026-09-19T00:00:00.000Z',
         isUnique: (f: string, v: unknown) =>
-          store.isUnique('post', f, v, 'post/a'),
+          store.isUnique(f, v, 'post/a'),
       }
       const results = []
       results.push(

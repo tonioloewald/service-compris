@@ -118,6 +118,10 @@ to act as one. **Breaking for hosts: the stored records need a migration, below.
   one** (#6245). The check asked about Hosting in a way Google answers with
   "disabled" whatever is there, so a live static site would have been deployed
   over. Since 0.6.0. Without `--shared`, any project with a site is refused now.
+- **A `unique` field is checked among the document's own neighbours on every
+  store** (#1621): on SQLite, a single write into a sub-collection looked where
+  nothing is stored. Nothing could reach it, since a manifest can't declare a
+  sub-collection yet. The store's `isUnique` no longer takes a collection.
 - **The check before a functions deploy asks Node what a cold start loads**
   (#4916), and refuses when tjs-lang or Apple's library is among it. Hostile
   procedure sources now have standing tests (#4915).

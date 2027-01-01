@@ -504,7 +504,7 @@ const answerDoc = async (
         {
           now: () => now,
           isUnique: (field, value) =>
-            store.isUnique(_collectionPath, field, value, canonicalPath),
+            store.isUnique(field, value, canonicalPath),
         }
       )
 

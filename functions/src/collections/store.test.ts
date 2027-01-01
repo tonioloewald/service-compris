@@ -63,7 +63,7 @@ const write = async (
     {
       now: () => now,
       isUnique: (field, value) =>
-        store.isUnique(canonical.split('/')[0], field, value, canonical),
+        store.isUnique(field, value, canonical),
     }
   )
   if (outcome.status === 'write') await store.set(canonical, outcome.data)
@@ -208,9 +208,9 @@ describe('MemoryStore implements the same contract as the Firestore adapter', ()
 
   test('a non-scalar unique value can never satisfy the constraint', async () => {
     const store = new MemoryStore()
-    expect(await store.isUnique('post', 'slug', undefined, 'post/a')).toBe(false)
-    expect(await store.isUnique('post', 'slug', { a: 1 }, 'post/a')).toBe(false)
-    expect(await store.isUnique('post', 'slug', 'ok', 'post/a')).toBe(true)
+    expect(await store.isUnique('slug', undefined, 'post/a')).toBe(false)
+    expect(await store.isUnique('slug', { a: 1 }, 'post/a')).toBe(false)
+    expect(await store.isUnique('slug', 'ok', 'post/a')).toBe(true)
   })
 
   test('query compares objects by CONTENT, as Firestore does', async () => {
