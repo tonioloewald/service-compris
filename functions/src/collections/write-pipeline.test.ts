@@ -828,7 +828,7 @@ describe('_by.name: curated when owned (owner decision 2026-09-26)', () => {
     ((await runWritePipeline(
       { method: 'POST', body: { t: 'x' }, existing: null, config: {}, userRoles },
       deps()
-    )) as { data: { _by: Record<string, unknown> } }).data._by
+    )) as unknown as { data: { _by: Record<string, unknown> } }).data._by
   const base = { contacts: [], roles: ['author'] as never, _id: 'doc' }
 
   test('SOLE owner → the role document\'s curated name, even when the credential has another', async () => {
@@ -865,7 +865,7 @@ describe('_by.name is NEVER an email or a contact value (0.2.1 re-review)', () =
     ((await runWritePipeline(
       { method: 'POST', body: { t: 'x' }, existing: null, config: {}, userRoles },
       deps()
-    )) as { data: { _by: Record<string, unknown> } }).data._by
+    )) as unknown as { data: { _by: Record<string, unknown> } }).data._by
   const contacts = [{ type: 'email', value: 'owner@example.org' }] as never
 
   test('sole owner of an email-named document, with a display name → the display name', async () => {

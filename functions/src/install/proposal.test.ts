@@ -282,7 +282,7 @@ describe('GET /install lists each grant, procedures included (#4913)', () => {
       },
     })
     expect(entry.procedures['shop:echo']).toEqual({ capabilities: ['shop:verifier'], invoke: ['public'], fuel: 1000, sourceHash: sourceHash(source) })
-    expect(entry.procedures['shop:odd']).toEqual({ capabilities: [], invoke: [], fuel: undefined, sourceHash: null })
+    expect<unknown>(entry.procedures['shop:odd']).toEqual({ capabilities: [], invoke: [], fuel: undefined, sourceHash: null })
   })
 })
 

@@ -21,6 +21,7 @@ import { contentTypeAllowed, validateBlobPath } from './collections/blob'
 import { listOrder, modifiedAfterQuery } from './collections/list'
 import { parseCollection } from './collections/namespace'
 import { configKey, fieldAndValue } from './collections/store'
+import { cpuMs } from './cpu-time.suite'
 import { ipv6Groups, isPublicAddress } from './egress'
 import { refusedUrl } from './install/outbound-capability'
 import { clientKey } from './ip-ranges'
@@ -148,9 +149,7 @@ function searched(run: () => unknown): number {
 const fastest = (run: () => unknown, times: number) => {
   let best = Infinity
   for (let i = 0; i < times; i++) {
-    const start = performance.now()
-    run()
-    best = Math.min(best, performance.now() - start)
+    best = Math.min(best, cpuMs(run))
   }
   return best
 }
@@ -189,7 +188,7 @@ function superLinear(parser: Parser, make: (size: number) => string): string | n
   // A lot is fine for a parser that reads only the start of its input; growing with it is not.
   const few = passes(COUNTED)
   if (few > PASSES && passes(COUNTED * 4) > few * 2) return `searches ${COUNTED} characters ${Math.round(few)} times over, and more of them more often`
-  // Slow once may be the machine. Slow every time, and slower than the input grew, is the code.
+  // Slow once may be a garbage collection. Slow every time, and slower than the input grew, is the code.
   const input = make(SIZE)
   if (fastest(go(input), 1) < 8) return null
   const small = fastest(go(input), 3)

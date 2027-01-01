@@ -43,7 +43,7 @@ describe('only a returned row is a grant', () => {
         },
       }
       for (const fields of [false, ['secret']] as const) {
-        const got = await listRecords(store as never, 'thing', { limit: 5, fields: fields as never, filter, collections: mapOf(filter) })
+        const got = await listRecords(store as never, 'thing', { limit: 5, fields: fields as never, filter: filter as never, collections: mapOf(filter) })
         expect(got).toEqual([])
       }
 

@@ -116,7 +116,7 @@ describe('an invalid manifest never reaches the store', () => {
 
 describe('records written on a first install', () => {
   const d = decideInstall({ ...base, manifest: manifest() })
-  const records = (d as { records: never }).records as {
+  const records = (d as unknown as { records: unknown }).records as {
     manifest: { id: string; data: Record<string, unknown> }
     grant: { id: string; data: Grant }
     log: { id: string; data: Record<string, unknown> }
@@ -578,7 +578,7 @@ describe('an upgrade that adds or changes `account` waits for approval (0.8.0 re
     manifest({ version, collections: { 'virta:task': { ...(manifest().collections['virta:task'] as object), ...(account ? { account } : {}) } } } as never)
   const installed = (m: ReturnType<typeof withAccount>) => {
     const d = decideInstall({ ...base, manifest: m }) as { records: InstallRecords }
-    return { existing: d.records.grant.data, previousManifest: d.records.manifest!.data }
+    return { existing: d.records.grant.data, previousManifest: d.records.manifest!.data as unknown as Manifest }
   }
 
   test('adding it parks the upgrade, naming it; approving exactly that applies it', () => {
@@ -596,7 +596,7 @@ describe('an upgrade that adds or changes `account` waits for approval (0.8.0 re
     expect(decideInstall({ ...base, ...prior, manifest: withAccount('1.1.0', 'owner') })).toMatchObject({ status: 'upgraded' })
     const removed = decideInstall({ ...base, ...prior, manifest: withAccount('1.1.0') })
     expect(removed).toMatchObject({ status: 'needs-approval' })
-    expect((removed as { added: Array<{ capability: { field: unknown } }> }).added[0].capability.field).toBeNull()
+    expect((removed as unknown as { added: Array<{ capability: { field: unknown } }> }).added[0].capability.field).toBeNull()
   })
 
   test('a new install is its own approval', () => {

@@ -254,7 +254,7 @@ describe('serving the platform from a data directory', () => {
     const inside = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
-      fetch: (req) =>
+      fetch: (req): Response =>
         new URL(req.url).pathname === '/redir'
           ? new Response(null, { status: 302, headers: { location: `http://127.0.0.1:${inside.port}/secret` } })
           : Response.json({ access_token: 'from-inside' }),

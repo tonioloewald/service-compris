@@ -97,7 +97,7 @@ describe('emulatorFetch retries throttling, not denials', () => {
       seen.push(s)
       n++
       return new Response('', { status: s })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     return { calls: () => n, seen }
   }
   const realFetch = globalThis.fetch

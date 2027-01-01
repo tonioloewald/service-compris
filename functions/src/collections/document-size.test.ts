@@ -20,6 +20,7 @@ import {
   valueBytes,
 } from './document-size'
 import { GeoPoint, Timestamp } from 'firebase-admin/firestore'
+import { cpuMs } from '../cpu-time.suite'
 
 /** A document at `path` that is exactly `bytes` as Firestore counts it, in two fields (no one value over its own limit). */
 function documentOf(path: string, bytes: number): Record<string, unknown> {
@@ -127,9 +128,9 @@ describe('the 1 MiB ceiling', () => {
   test('classifying a long hostile message is linear (0.8.1 re-review, m1)', () => {
     const message = '3 INVALID_ARGUMENT: ' + 'The value of property "x" '.repeat(7_000)
     const e = Object.assign(new Error(message), { code: 3 })
-    const started = performance.now()
-    expect(asDocumentTooLarge(e)).toBe(e)
-    expect(performance.now() - started).toBeLessThan(50)
+    let answer: unknown
+    expect(cpuMs(() => (answer = asDocumentTooLarge(e)))).toBeLessThan(50)
+    expect(answer).toBe(e)
   })
 
   test('a field is named only when the caller sent it as an own field (0.8.1 re-review, n4)', () => {

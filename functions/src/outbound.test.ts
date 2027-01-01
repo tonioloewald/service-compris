@@ -402,7 +402,7 @@ describe('GET /outbound', () => {
 
   test('the first URL is judged as it will be fetched, not as typed (0.7.0 re-review m4)', async () => {
     const MEMBERS = 'https://feeds.example/members.xml'
-    const rule = { 'rss:feeds': { ...FEEDS, access: [{ role: 'public', use: { visible: { field: 'url', op: 'neq', value: MEMBERS } } }] } }
+    const rule: { 'rss:feeds': OutboundRead } = { 'rss:feeds': { ...FEEDS, access: [{ role: 'public', use: { visible: { field: 'url', op: 'neq', value: MEMBERS } } }] } }
     const { handler, fetched } = harness({ [MEMBERS]: { body: RSS } }, { capabilities: rule })
     expect((await call(handler, { capability: 'rss:feeds', url: 'https://FEEDS.example/./members.xml' })).status).toBe(404)
     expect(fetched).toEqual([])

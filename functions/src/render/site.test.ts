@@ -133,7 +133,7 @@ describe('route artifacts — the head and data the old handlers produced', () =
   })
 
   test('the blog index: the latest post\'s head (defaultToBlogMetadata)', () => {
-    const a = routeArtifact({ url: '/', pagePath: 'blog', page: blogPage, hydrated: {}, latestPost: latest, settings })
+    const a = routeArtifact({ pagePath: 'blog', page: blogPage, hydrated: {}, latestPost: latest, settings })
     expect(a.key).toBe('page:blog')
     expect(a.head.title).toBe('Title newest')
     expect(a.head.url).toBe('/blog/newest')

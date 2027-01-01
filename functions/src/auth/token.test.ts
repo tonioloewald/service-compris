@@ -21,6 +21,7 @@ import {
   DEFAULT_METHODS,
   MAX_TTL_MS,
   type TokenRecord,
+  type MintDecision,
   type TokenAuthority,
 } from './token'
 import { ROLES } from '../collections/roles'
@@ -228,7 +229,7 @@ describe('a read-only token can list (#35)', () => {
 
   test('the minted read-only token reaches a list, and still nothing that writes', () => {
     const d = mint({ caveats: { roles: [ROLES.author], methods: ['GET'] } })
-    const minted = { ...(d as { record: TokenRecord }).record, hash: 'h', _id: 't1' }
+    const minted = { ...(d as Extract<MintDecision, { status: 'minted' }>).record, hash: 'h', _id: 't1' }
     const a = tokenAuthority(minted, [ROLES.author], NOW_MS) as Extract<
       TokenAuthority,
       { status: 'ok' }

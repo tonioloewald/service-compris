@@ -8,7 +8,7 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - bun:test types intermittently available
 import { describe, test, expect } from 'bun:test'
-import { EgressRefused, fetchPublic, isPublicAddress, publicUrlProblem, readCapped, type Lookup } from './egress'
+import { EgressRefused, fetchPublic, isPublicAddress, publicUrlProblem, readCapped, type Lookup, type PinnedFetch } from './egress'
 
 describe('which addresses are public', () => {
   test('ordinary public addresses are', () => {
@@ -114,9 +114,9 @@ describe('fetching follows redirects only to public addresses', () => {
   test('headers go to the URL named, and never on to where it redirects', async () => {
     const sent: Array<[string, unknown]> = []
     const { fetchImpl } = scripted({ 'https://public.example/a': redirect('https://other.example/c'), 'https://other.example/c': new Response('there') })
-    const watched: typeof fetchImpl = (url, init, address) => {
+    const watched: PinnedFetch = (url, init) => {
       sent.push([url, init.headers])
-      return fetchImpl(url, init, address)
+      return fetchImpl(url, init)
     }
     await fetchPublic('https://public.example/a', { lookup, fetch: watched, headers: { 'if-none-match': '"v1"' } })
     expect(sent).toEqual([['https://public.example/a', { 'if-none-match': '"v1"' }], ['https://other.example/c', undefined]])

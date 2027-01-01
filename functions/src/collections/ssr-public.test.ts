@@ -19,8 +19,10 @@
 import { describe, test, expect } from 'bun:test'
 import { asPublicRequest } from '../public-request'
 
+type Req = Parameters<typeof asPublicRequest>[0]
+
 const reqLike = (headers: Record<string, unknown>, extra = {}) =>
-  ({ headers, method: 'GET', query: { p: 'post' }, ...extra }) as never
+  ({ headers, method: 'GET', query: { p: 'post' }, ...extra }) as unknown as Req
 
 describe('asPublicRequest strips credentials', () => {
   test('an Authorization header is removed', () => {

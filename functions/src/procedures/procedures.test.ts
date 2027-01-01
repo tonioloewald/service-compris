@@ -342,7 +342,7 @@ function f({ input, caller }) {
     const { compileProcedure, runProcedure } = await import('./vm')
     const out = compileProcedure(source, [])
     if ('error' in out) throw new Error(out.error)
-    const run = await runProcedure(out.ast, { input: {}, caller: { uid: null, roles: [] } }, {})
+    const run = await runProcedure(out.ast, { input: {}, caller: { uid: null, person: null, roles: [] } }, {})
     expect(run.error).toContain('storeProcedure is not available to a procedure')
   })
 })
@@ -1033,7 +1033,7 @@ function f({ input, caller }) {
     expect(await broken((grant) => ({ ...grant, capabilities: {} }))).toEqual(cantRun)
     // A source that doesn't compile.
     const key = approvalName('shop:appstore-notification')
-    expect(await broken((grant) => ({ ...grant, procedures: { ...grant.procedures, [key]: { ...grant.procedures?.[key], source: 'function broken( {' } } }))).toEqual(cantRun)
+    expect(await broken((grant) => ({ ...grant, procedures: { ...grant.procedures, [key]: { ...grant.procedures![key], source: 'function broken( {' } } }))).toEqual(cantRun)
   })
 })
 

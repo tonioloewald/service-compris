@@ -28,14 +28,14 @@ import { readFileSync, readdirSync, existsSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore - plain JS module, no declarations
 import {
   planRepair,
   applyPlan,
   validateAgainst,
   APPWRITE_RESIDUE,
   SCHEMAS,
+  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+  // @ts-ignore - plain JS module, no declarations
 } from '../../../scripts/migrate-schema-residue.js'
 
 const BACKUP_ROOT = join(

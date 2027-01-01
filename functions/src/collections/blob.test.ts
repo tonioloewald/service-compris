@@ -59,7 +59,7 @@ const areas: CollectionMap = {
   post: { access: { [ROLES.public]: { read: ALL } } },
 }
 
-const meta: BlobMeta = {
+const meta: BlobMeta & Record<string, unknown> = {
   path: 'covers/a.webp',
   contentType: 'image/webp',
   bytes: 100,

@@ -14,6 +14,7 @@ import { previewInput, previewOf, previewProblems } from './declaration'
 import { feedReader } from './feed-reader'
 import { previewHandler, siteOriginFrom } from './endpoint'
 import { forgetOutboundLimits } from '../outbound'
+import { cpuMs } from '../cpu-time.suite'
 import { testProcedure } from '../procedures/vm'
 import type { OutboundRead } from '../install/outbound-capability'
 
@@ -256,7 +257,7 @@ describe('the feed reader', () => {
     forgetOutboundLimits()
     const n = net({ [FEED_URL]: { body: RSS, headers: { 'content-type': 'application/rss+xml' } } })
     const read = feedReader({ fetchOptions: n.fetchOptions as never })
-    const ask = (id: string, url = FEED_URL) => read({ capability: 'x:feeds', cap: FEEDS, caller: { uid: null, roles: [] }, url, id })
+    const ask = (id: string, url = FEED_URL) => read({ capability: 'x:feeds', cap: FEEDS, caller: { uid: null, person: null, roles: [] }, url, id })
     expect(await ask('g-1')).toEqual({ show: { title: 'Show & Tell', image: 'https://img.example/show.jpg' }, item: { title: 'First & best', image: 'https://img.example/ep1.jpg' } })
     expect(await ask('nope')).toMatchObject({ item: null, reason: 'no-such-item' })
     expect(n.fetched).toEqual([FEED_URL])
@@ -270,7 +271,7 @@ describe('the feed reader', () => {
     forgetOutboundLimits()
     const n = net({ [FEED_URL]: { body: '<html><head></head><body>hi</body></html>' } })
     const read = feedReader({ fetchOptions: n.fetchOptions as never })
-    expect(await read({ capability: 'x:feeds', cap: FEEDS, caller: { uid: null, roles: [] }, url: FEED_URL, id: 'g' })).toEqual({ show: null, item: null, reason: 'not-a-feed' })
+    expect(await read({ capability: 'x:feeds', cap: FEEDS, caller: { uid: null, person: null, roles: [] }, url: FEED_URL, id: 'g' })).toEqual({ show: null, item: null, reason: 'not-a-feed' })
   })
 })
 
@@ -538,9 +539,7 @@ describe('a hostile feed costs linear time and keeps nothing alive (0.8.0 review
   const time = (xml: string) => {
     let best = Infinity
     for (let i = 0; i < 3; i++) {
-      const t0 = performance.now()
-      parseFeed(xml, 'rss')
-      best = Math.min(best, performance.now() - t0)
+      best = Math.min(best, cpuMs(() => parseFeed(xml, 'rss')))
     }
     return best
   }
@@ -559,9 +558,7 @@ describe('a hostile feed costs linear time and keeps nothing alive (0.8.0 review
   test('the tag pattern itself is linear, without the length cap (each guard holds on its own)', () => {
     // A max this large lifts textOf's cap, so only the pattern decides.
     for (const s of ['<'.repeat(40_000), `<![CDATA[${'<'.repeat(40_000)}]]>`]) {
-      const t0 = performance.now()
-      textOf(s, 100_000)
-      expect(performance.now() - t0).toBeLessThan(100)
+      expect(cpuMs(() => textOf(s, 100_000))).toBeLessThan(100)
     }
   })
 

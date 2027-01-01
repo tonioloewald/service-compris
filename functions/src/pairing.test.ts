@@ -160,9 +160,9 @@ describe('POST /signin: pairing', () => {
     const h = harness()
     const pair = await h.call({ action: 'pair' })
     expect(pair.status).toBe(200)
-    const { key, code, redeem, link, expiresInSeconds } = pair.body as Record<string, string>
+    const { key, code, redeem, link } = pair.body as Record<string, string>
     expect(link).toBe(`https://app.example/pair#k=${key}`)
-    expect(expiresInSeconds).toBe(PAIRING_TTL_MS / 1000)
+    expect(pair.body.expiresInSeconds).toBe(PAIRING_TTL_MS / 1000)
     expect(code).toMatch(/^.{4}-.{4}$/)
 
     expect(await h.call({ action: 'redeem', key, redeem })).toMatchObject({ status: 202, body: { pending: true } })

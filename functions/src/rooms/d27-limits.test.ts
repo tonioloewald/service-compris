@@ -9,6 +9,7 @@ import { test, expect } from 'bun:test'
 import { MAX_OPEN_ROOMS, ROOM_LIFETIME_MS } from './rooms'
 import { GUEST_LIFETIME_MS } from '../adapters/local/guest-identity'
 import { DEFAULT_RATE_LIMIT } from '../utilities'
+import { cpuMs } from '../cpu-time.suite'
 import { SWEEP_EVERY_MS } from '../adapters/bun/rooms-host'
 import { creationCounter, ROOM_CREATIONS_PER_HOUR } from '../room-endpoint'
 import { CONNECTION_CAPS } from './relay'
@@ -42,9 +43,10 @@ test('the count of rooms made per address: a window each, and a flood of address
 
   // It walked every address held at each one: 50,000 took 7.5 s.
   const hour = creationCounter(20, 3600_000, () => 0)
-  const from = performance.now()
-  for (let i = 0; i < 50_000; i++) hour.take(`198.51.100.${i}`)
-  expect(performance.now() - from).toBeLessThan(1500)
+  const took = cpuMs(() => {
+    for (let i = 0; i < 50_000; i++) hour.take(`198.51.100.${i}`)
+  })
+  expect(took).toBeLessThan(1500)
 })
 
 test("D27's limits", () => {

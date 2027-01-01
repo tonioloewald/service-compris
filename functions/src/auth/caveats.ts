@@ -14,7 +14,7 @@
 import type { TokenContext } from '../collections/roles.js'
 
 export function caveatsAllow(
-  token: TokenContext,
+  token: Pick<TokenContext, 'methods' | 'collections'>,
   method: string,
   collectionPath: string
 ): boolean {

@@ -45,7 +45,7 @@ describe('publishNonce', () => {
     const { store, deps } = setup()
     const state = await publishNonce(store, deps)
     expect(state).toEqual({ nonce: 'nonce-1', issuedAt: iso(NOW) })
-    expect((await store.get(CLAIM_PATH)).data).toEqual(state)
+    expect((await store.get(CLAIM_PATH)).data).toEqual({ ...state })
   })
 
   test('reuses a fresh nonce, so an open GET cannot rotate it away', async () => {
@@ -63,7 +63,7 @@ describe('publishNonce', () => {
     })
     const state = await publishNonce(store, deps)
     expect(state).toEqual({ nonce: 'nonce-1', issuedAt: iso(NOW), claimedBy: 'earlier' })
-    expect((await store.get(CLAIM_PATH)).data).toEqual(state)
+    expect((await store.get(CLAIM_PATH)).data).toEqual({ ...state })
   })
 })
 

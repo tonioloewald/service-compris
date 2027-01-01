@@ -48,7 +48,7 @@ const grant = (over: Partial<Grant> = {}): Grant => ({
   name: 'virta',
   activeVersion: '1.0.0',
   status: 'active',
-  capabilities: [],
+  capabilities: {},
   ...over,
 })
 

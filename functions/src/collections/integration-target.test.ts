@@ -88,8 +88,13 @@ const emulators: IntegrationTarget = {
 }
 
 // One local host per process, shared by every suite that asks for one.
-let local: { target: IntegrationTarget; users: number; stop(): Promise<void> } | null = null
-let starting: Promise<NonNullable<typeof local>> | null = null
+interface LocalTarget {
+  target: IntegrationTarget
+  users: number
+  stop(): Promise<void>
+}
+let local: LocalTarget | null = null
+let starting: Promise<LocalTarget> | null = null
 
 async function startLocal() {
   const { serveLocal } = await import('../adapters/bun/serve')
@@ -142,9 +147,10 @@ export async function acquireTarget(): Promise<IntegrationTarget | null> {
   if (wanted !== 'local' && (await emulatorsUp())) return emulators
   if (wanted === 'emulators') return null
   starting ??= startLocal()
-  local = await starting
-  local.users++
-  return local.target
+  const started = await starting
+  local = started
+  started.users++
+  return started.target
 }
 
 describe('the integration target', () => {

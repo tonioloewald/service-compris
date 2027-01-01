@@ -666,7 +666,7 @@ describe('storage areas in a manifest (#1136)', () => {
 describe('derive ops take a closed set of keys (0.4.0 review D5)', () => {
   const withDerive = (derive: unknown[]) => {
     const m = ok()
-    ;(m.collections['virta:task'] as Record<string, unknown>).derive = derive
+    ;(m.collections['virta:task'] as unknown as Record<string, unknown>).derive = derive
     return messages(validateManifest(m, opts))
   }
 
@@ -727,7 +727,7 @@ describe('a grant is closed at every level: rule, grant, node, leaf (0.5.0 revie
   const accept = { type: 'object' }
   const withRule = (rule: Record<string, unknown>) => {
     const m = ok()
-    ;(m.collections['virta:task'] as Record<string, unknown>).access = [{ role: ROLES.public, ...rule }]
+    ;(m.collections['virta:task'] as unknown as Record<string, unknown>).access = [{ role: ROLES.public, ...rule }]
     return messages(validateManifest(m, opts))
   }
 
